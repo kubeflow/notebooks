@@ -14,6 +14,8 @@ import {
   TabContent,
 } from '@patternfly/react-core/dist/esm/components/Tabs';
 import { Title } from '@patternfly/react-core/dist/esm/components/Title';
+import { DetailsLoadingState } from '~/app/components/DetailsLoadingState';
+import usePodTemplateOptionsListValues from '~/app/hooks/usePodTemplateOptionsListValues';
 import { WorkspaceCountResult } from '~/app/hooks/useWorkspaceCountPerKind';
 import { WorkspaceKindDetailsNamespaces } from '~/app/pages/WorkspaceKinds/details/WorkspaceKindDetailsNamespaces';
 import { WorkspacekindsWorkspaceKindListItem } from '~/generated/data-contracts';
@@ -38,6 +40,12 @@ export const WorkspaceKindDetails: React.FunctionComponent<WorkspaceKindDetailsP
   const namespacesTabKey = 3;
 
   const [activeTabKey, setActiveTabKey] = useState<string | number>(overviewTabKey);
+
+  const [listValues, listValuesLoaded, listValuesError] = usePodTemplateOptionsListValues({
+    kindName: workspaceKind.name,
+    namespace: undefined,
+    imageId: undefined,
+  });
 
   const handleTabClick = (
     event: React.MouseEvent | React.KeyboardEvent | MouseEvent,
@@ -97,6 +105,7 @@ export const WorkspaceKindDetails: React.FunctionComponent<WorkspaceKindDetailsP
           id="overviewTabContent"
           activeKey={activeTabKey}
           hidden={activeTabKey !== overviewTabKey}
+          data-testid="workspace-kind-details-overview-content"
         >
           <TabContentBody hasPadding>
             <WorkspaceKindDetailsOverview workspaceKind={workspaceKind} />
@@ -108,12 +117,15 @@ export const WorkspaceKindDetails: React.FunctionComponent<WorkspaceKindDetailsP
           id="imagesTabContent"
           activeKey={activeTabKey}
           hidden={activeTabKey !== imagesTabKey}
+          data-testid="workspace-kind-details-images-content"
         >
           <TabContentBody hasPadding>
-            <WorkspaceKindDetailsImages
-              workspaceKind={workspaceKind}
-              workspaceCountResult={workspaceCountResult}
-            />
+            <DetailsLoadingState loaded={listValuesLoaded} error={listValuesError}>
+              <WorkspaceKindDetailsImages
+                workspaceKind={workspaceKind}
+                images={listValues?.imageConfig.values ?? []}
+              />
+            </DetailsLoadingState>
           </TabContentBody>
         </TabContent>
         <TabContent
@@ -122,12 +134,15 @@ export const WorkspaceKindDetails: React.FunctionComponent<WorkspaceKindDetailsP
           id="podConfigsTabContent"
           activeKey={activeTabKey}
           hidden={activeTabKey !== podConfigsTabKey}
+          data-testid="workspace-kind-details-pod-configs-content"
         >
           <TabContentBody hasPadding>
-            <WorkspaceKindDetailsPodConfigs
-              workspaceKind={workspaceKind}
-              workspaceCountResult={workspaceCountResult}
-            />
+            <DetailsLoadingState loaded={listValuesLoaded} error={listValuesError}>
+              <WorkspaceKindDetailsPodConfigs
+                workspaceKind={workspaceKind}
+                podConfigs={listValues?.podConfig.values ?? []}
+              />
+            </DetailsLoadingState>
           </TabContentBody>
         </TabContent>
         <TabContent
