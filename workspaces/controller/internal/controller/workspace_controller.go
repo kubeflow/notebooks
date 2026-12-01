@@ -37,6 +37,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	utilrand "k8s.io/apimachinery/pkg/util/rand"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -386,15 +387,34 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			fmt.Sprintf(stateMsgErrorMultipleStatefulSets, statefulSetListString),
 		)
 	case numSts == 0:
-		if err := r.Create(ctx, statefulSet); err != nil {
-			log.Error(err, "unable to create StatefulSet")
+		// Generate a random 5-character suffix (matching Kubernetes SimpleNameGenerator) and create
+		// the StatefulSet directly via Server-Side Apply so that controller-managed fields are owned
+		// exclusively by our Apply field manager from creation (avoiding shared Update+Apply ownership
+		// that would prevent SSA from pruning removed fields).
+		statefulSetName = fmt.Sprintf("%s%s", statefulSet.GenerateName, utilrand.String(5))
+		stsApplyConfig, err := helper.BuildStatefulSetApplyConfiguration(statefulSet, statefulSetName)
+		if err != nil {
+			log.Error(err, "INTERNAL ERROR: unable to build StatefulSet apply configuration", "statefulSet", statefulSetName)
+			return ctrl.Result{}, err
+		}
+		if err := r.Apply(ctx, stsApplyConfig, client.FieldOwner(helper.ControllerFieldOwner), client.ForceOwnership); err != nil {
+			log.Error(err, "unable to create StatefulSet", "statefulSet", statefulSetName)
 			return r.updateWorkspaceStateThenError(ctx, log, workspace,
 				kubefloworgv1beta1.WorkspaceStateError,
 				fmt.Sprintf(stateMsgErrorCreateStatefulSet, err.Error()),
 				err,
 			)
 		}
-		statefulSetName = statefulSet.Name
+		statefulSet.Name = statefulSetName
+		if stsApplyConfig.UID != nil {
+			statefulSet.UID = *stsApplyConfig.UID
+		}
+		if stsApplyConfig.Generation != nil {
+			statefulSet.Generation = *stsApplyConfig.Generation
+		}
+		if stsApplyConfig.ResourceVersion != nil {
+			statefulSet.ResourceVersion = *stsApplyConfig.ResourceVersion
+		}
 		log.V(2).Info("StatefulSet created", "statefulSet", statefulSetName)
 	default:
 		foundStatefulSet := &ownedStatefulSets.Items[0]
@@ -403,6 +423,10 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		//       retain the controller reference of a previously deleted Workspace instance with the same
 		//       name (different UID), or reference an older APIVersion across CRD promotions.
 		//       ReplaceWorkspaceAsController ensures the current Workspace adopts the resource.
+		//       Because metadata.ownerReferences is a list-map keyed by UID, Server-Side Apply
+		//       cannot remove an old ownerReference with a different UID owned by another manager,
+		//       so we patch ownerReferences first when re-adoption is needed.
+		origStatefulSet := foundStatefulSet.DeepCopy()
 		controllerRefUpdated, err := helper.ReplaceWorkspaceAsController(foundStatefulSet, workspace, r.Scheme)
 		if err != nil {
 			// should never happen, we only list StatefulSets that are owned by a Workspace
@@ -410,19 +434,61 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			log.Error(err, "INTERNAL ERROR: unable to replace controller reference on StatefulSet")
 			return ctrl.Result{}, err
 		}
-		if helper.CopyStatefulSetFields(statefulSet, foundStatefulSet) || controllerRefUpdated {
-			if err := r.Update(ctx, foundStatefulSet); err != nil {
+		if controllerRefUpdated {
+			if err := r.Patch(ctx, foundStatefulSet, client.MergeFrom(origStatefulSet)); err != nil {
 				if apierrors.IsConflict(err) {
-					log.V(2).Info("update conflict while updating StatefulSet, will requeue", "statefulSet", statefulSetName, "error", err.Error())
+					log.V(2).Info("update conflict while updating StatefulSet controller reference, will requeue", "statefulSet", statefulSetName, "error", err.Error())
 					return ctrl.Result{RequeueAfter: 1}, nil
 				}
-				log.Error(err, "unable to update StatefulSet", "statefulSet", statefulSetName)
+				log.Error(err, "unable to update StatefulSet controller reference", "statefulSet", statefulSetName)
 				return r.updateWorkspaceStateThenError(ctx, log, workspace,
 					kubefloworgv1beta1.WorkspaceStateError,
 					fmt.Sprintf(stateMsgErrorUpdateStatefulSet, statefulSetName, err.Error()),
 					err,
 				)
 			}
+			log.V(2).Info("StatefulSet controller reference updated", "statefulSet", statefulSetName)
+		}
+
+		// Reconcile the StatefulSet using Server-Side Apply so that Kubernetes field management
+		// tracks only controller-owned fields without conflicting with API server defaults or
+		// mutating admission webhooks / service meshes.
+		stsApplyConfig, err := helper.BuildStatefulSetApplyConfiguration(statefulSet, statefulSetName)
+		if err != nil {
+			log.Error(err, "INTERNAL ERROR: unable to build StatefulSet apply configuration", "statefulSet", statefulSetName)
+			return ctrl.Result{}, err
+		}
+		prevResourceVersion := foundStatefulSet.ResourceVersion
+		if err := r.Apply(ctx, stsApplyConfig, client.FieldOwner(helper.ControllerFieldOwner), client.ForceOwnership); err != nil {
+			if apierrors.IsConflict(err) {
+				log.V(2).Info("apply conflict while updating StatefulSet, will requeue", "statefulSet", statefulSetName, "error", err.Error())
+				return ctrl.Result{RequeueAfter: 1}, nil
+			}
+			log.Error(err, "unable to apply StatefulSet", "statefulSet", statefulSetName)
+			return r.updateWorkspaceStateThenError(ctx, log, workspace,
+				kubefloworgv1beta1.WorkspaceStateError,
+				fmt.Sprintf(stateMsgErrorUpdateStatefulSet, statefulSetName, err.Error()),
+				err,
+			)
+		}
+		if stsApplyConfig.UID != nil {
+			foundStatefulSet.UID = *stsApplyConfig.UID
+		}
+		if stsApplyConfig.Generation != nil {
+			foundStatefulSet.Generation = *stsApplyConfig.Generation
+		}
+		if stsApplyConfig.ResourceVersion != nil {
+			foundStatefulSet.ResourceVersion = *stsApplyConfig.ResourceVersion
+		}
+		if stsApplyConfig.Status != nil {
+			if stsApplyConfig.Status.ObservedGeneration != nil {
+				foundStatefulSet.Status.ObservedGeneration = *stsApplyConfig.Status.ObservedGeneration
+			}
+			if stsApplyConfig.Status.UpdateRevision != nil {
+				foundStatefulSet.Status.UpdateRevision = *stsApplyConfig.Status.UpdateRevision
+			}
+		}
+		if foundStatefulSet.ResourceVersion != prevResourceVersion {
 			log.V(2).Info("StatefulSet updated", "statefulSet", statefulSetName)
 		}
 		statefulSet = foundStatefulSet
@@ -1494,9 +1560,6 @@ func generateStatefulSet(workspace *kubefloworgv1beta1.Workspace, workspaceKind 
 				},
 			),
 		},
-		//
-		// NOTE: if you add new fields, ensure they are reflected in `helper.CopyStatefulSetFields()`
-		//
 		Spec: appsv1.StatefulSetSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{

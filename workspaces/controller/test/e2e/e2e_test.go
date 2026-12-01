@@ -70,7 +70,7 @@ const (
 	timeout = time.Second * 180
 
 	// how long to wait in "Consistently" blocks
-	duration = time.Second * 10 //nolint:unused
+	duration = time.Second * 10
 
 	// how frequently to poll for conditions
 	interval = time.Second * 1
@@ -787,6 +787,233 @@ var _ = Describe("controller", Ordered, func() {
 				return err
 			}
 			Eventually(deleteWorkspaceKind, timeout, interval).Should(Succeed())
+		})
+
+		It("should reconcile StatefulSet via SSA without spurious updates or clobbering third-party fields", func() {
+			DeferCleanup(func() {
+				cmd := exec.Command("kubectl", "delete", "workspace", workspaceName,
+					"-n", workspaceNamespace, "--ignore-not-found=true")
+				_, _ = utils.Run(cmd)
+
+				cmd = exec.Command("kubectl", "delete", "workspacekind", workspaceKindName,
+					"--ignore-not-found=true")
+				_, _ = utils.Run(cmd)
+			})
+
+			By("creating an instance of WorkspaceKind")
+			createWorkspaceKindSample := func() error {
+				cmd := exec.Command("kubectl", "apply",
+					"-f", filepath.Join(projectDir, "manifests/kustomize/samples/jupyterlab_v1beta1_workspacekind.yaml"),
+				)
+				_, err := utils.Run(cmd)
+				return err
+			}
+			Eventually(createWorkspaceKindSample, timeout, interval).Should(Succeed())
+
+			By("creating an instance of Workspace")
+			createWorkspaceSample := func() error {
+				cmd := exec.Command("kubectl", "apply",
+					"-f", filepath.Join(projectDir, "manifests/kustomize/samples/jupyterlab_v1beta1_workspace.yaml"),
+					"-n", workspaceNamespace,
+				)
+				_, err := utils.Run(cmd)
+				return err
+			}
+			Eventually(createWorkspaceSample, timeout, interval).Should(Succeed())
+
+			By("waiting for the Workspace to reach 'Running' state")
+			verifyRunning := func(g Gomega) {
+				cmd := exec.Command("kubectl", "get", "workspaces",
+					workspaceName,
+					"-n", workspaceNamespace,
+					"-o", "jsonpath={.status.state}",
+				)
+				statusState, err := utils.Run(cmd)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.TrimSpace(statusState)).To(Equal(string(kubefloworgv1beta1.WorkspaceStateRunning)))
+			}
+			Eventually(verifyRunning, timeout, interval).Should(Succeed())
+
+			By("recording the StatefulSet name, generation, resourceVersion, and Pod UID")
+			stsSelector := fmt.Sprintf("workspaces.kubeflow.org/workspace-name=%s", workspaceName)
+			cmd := exec.Command("kubectl", "get", "statefulsets",
+				"-l", stsSelector,
+				"-n", workspaceNamespace,
+				"-o", "jsonpath={.items[0].metadata.name}",
+			)
+			stsOutput, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			statefulSetName := strings.TrimSpace(stsOutput)
+			Expect(statefulSetName).NotTo(BeEmpty())
+
+			getStsField := func(jsonpath string) (string, error) {
+				cmd := exec.Command("kubectl", "get", "statefulset", statefulSetName,
+					"-n", workspaceNamespace,
+					"-o", fmt.Sprintf("jsonpath=%s", jsonpath),
+				)
+				out, err := utils.Run(cmd)
+				return strings.TrimSpace(out), err
+			}
+
+			initialGen, err := getStsField("{.metadata.generation}")
+			Expect(err).NotTo(HaveOccurred())
+			initialRV, err := getStsField("{.metadata.resourceVersion}")
+			Expect(err).NotTo(HaveOccurred())
+
+			podName := fmt.Sprintf("%s-0", statefulSetName)
+			cmd = exec.Command("kubectl", "get", "pod", podName,
+				"-n", workspaceNamespace,
+				"-o", "jsonpath={.metadata.uid}",
+			)
+			initialPodUID, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			initialPodUID = strings.TrimSpace(initialPodUID)
+			Expect(initialPodUID).NotTo(BeEmpty())
+
+			triggerReconcile := func() error {
+				cmd := exec.Command("kubectl", "annotate", "workspace", workspaceName,
+					"-n", workspaceNamespace,
+					fmt.Sprintf("test.ssa.reconcile=%d", time.Now().UnixNano()),
+					"--overwrite",
+				)
+				_, err := utils.Run(cmd)
+				return err
+			}
+
+			By("triggering a no-op reconcile and verifying StatefulSet generation, resourceVersion, and Pod UID do not change")
+			Eventually(triggerReconcile, timeout, interval).Should(Succeed())
+			Consistently(func(g Gomega) {
+				gen, err := getStsField("{.metadata.generation}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(gen).To(Equal(initialGen))
+
+				rv, err := getStsField("{.metadata.resourceVersion}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(rv).To(Equal(initialRV))
+
+				cmd := exec.Command("kubectl", "get", "pod", podName,
+					"-n", workspaceNamespace,
+					"-o", "jsonpath={.metadata.uid}",
+				)
+				podUID, err := utils.Run(cmd)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.TrimSpace(podUID)).To(Equal(initialPodUID))
+			}, duration, interval).Should(Succeed())
+
+			By("simulating a third-party/webhook field manager injecting metadata, a sidecar container, and a volume")
+			thirdPartyManifest := fmt.Sprintf(`apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: %s
+  namespace: %s
+spec:
+  template:
+    metadata:
+      annotations:
+        third-party.io/injected: "true"
+      labels:
+        third-party.io/managed: "yes"
+    spec:
+      containers:
+        - name: injected-sidecar
+          image: %s
+          command: ["sleep", "infinity"]
+      volumes:
+        - name: injected-volume
+          emptyDir: {}
+`, statefulSetName, workspaceNamespace, curlImage)
+
+			cmd = exec.Command("kubectl", "apply", "--server-side",
+				"--field-manager=third-party-webhook",
+				"-f", "-",
+			)
+			cmd.Stdin = strings.NewReader(thirdPartyManifest)
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+
+			By("waiting for StatefulSet status to settle after third-party injection")
+			var genAfterInject string
+			Eventually(func(g Gomega) {
+				gen, err := getStsField("{.metadata.generation}")
+				g.Expect(err).NotTo(HaveOccurred())
+				obsGen, err := getStsField("{.status.observedGeneration}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(obsGen).To(Equal(gen))
+				genAfterInject = gen
+			}, timeout, interval).Should(Succeed())
+
+			By("triggering a no-op reconcile and verifying third-party fields are preserved without spurious updates")
+			Eventually(triggerReconcile, timeout, interval).Should(Succeed())
+			Consistently(func(g Gomega) {
+				gen, err := getStsField("{.metadata.generation}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(gen).To(Equal(genAfterInject))
+
+				ann, err := getStsField(`{.spec.template.metadata.annotations.third-party\.io/injected}`)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(ann).To(Equal("true"))
+
+				lbl, err := getStsField(`{.spec.template.metadata.labels.third-party\.io/managed}`)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(lbl).To(Equal("yes"))
+
+				containers, err := getStsField("{.spec.template.spec.containers[*].name}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.Fields(containers)).To(ContainElements("main", "injected-sidecar"))
+
+				volumes, err := getStsField("{.spec.template.spec.volumes[*].name}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.Fields(volumes)).To(ContainElement("injected-volume"))
+			}, duration, interval).Should(Succeed())
+
+			By("updating Workspace podConfig to small_cpu and verifying third-party fields survive")
+			cmd = exec.Command("kubectl", "patch", "workspace", workspaceName,
+				"-n", workspaceNamespace,
+				"--type=merge",
+				"-p", `{"spec":{"podTemplate":{"options":{"podConfig":"small_cpu"}}}}`,
+			)
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+
+			Eventually(func(g Gomega) {
+				cpuReq, err := getStsField(`{.spec.template.spec.containers[?(@.name=="main")].resources.requests.cpu}`)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(cpuReq).To(Equal("1"))
+
+				ann, err := getStsField(`{.spec.template.metadata.annotations.third-party\.io/injected}`)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(ann).To(Equal("true"))
+
+				lbl, err := getStsField(`{.spec.template.metadata.labels.third-party\.io/managed}`)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(lbl).To(Equal("yes"))
+
+				containers, err := getStsField("{.spec.template.spec.containers[*].name}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.Fields(containers)).To(ContainElements("main", "injected-sidecar"))
+
+				volumes, err := getStsField("{.spec.template.spec.volumes[*].name}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.Fields(volumes)).To(ContainElement("injected-volume"))
+			}, timeout, interval).Should(Succeed())
+
+			By("waiting for StatefulSet status to settle after podConfig update and verifying no subsequent spurious updates")
+			var genAfterUpdate string
+			Eventually(func(g Gomega) {
+				gen, err := getStsField("{.metadata.generation}")
+				g.Expect(err).NotTo(HaveOccurred())
+				obsGen, err := getStsField("{.status.observedGeneration}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(obsGen).To(Equal(gen))
+				genAfterUpdate = gen
+			}, timeout, interval).Should(Succeed())
+
+			Eventually(triggerReconcile, timeout, interval).Should(Succeed())
+			Consistently(func(g Gomega) {
+				gen, err := getStsField("{.metadata.generation}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(gen).To(Equal(genAfterUpdate))
+			}, duration, interval).Should(Succeed())
 		})
 	})
 
