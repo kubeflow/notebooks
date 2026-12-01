@@ -1,18 +1,10 @@
 # Kubeflow Workspace Controller
-The Kubeflow Workspace Controller is responsible for reconciling the `Workspace` and `WorkspaceKind` resources used in [Kubeflow Notebooks 2.0](https://github.com/kubeflow/kubeflow/issues/7156).
 
-> ⚠️ __Warning__ ⚠️
->
-> The Kubeflow Workspace Controller is a work in progress and is __NOT__ currently ready for use.
-> We greatly appreciate any contributions.
+The Kubeflow Workspace Controller is responsible for reconciling the
+`Workspace` and `WorkspaceKind` resources used in [Kubeflow Notebooks
+2.0](https://github.com/kubeflow/kubeflow/issues/7156).
 
 ## Getting Started
-
-### Prerequisites
-- go version v1.21.0+
-- docker version 17.03+.
-- kubectl version v1.11.3+.
-- Access to a Kubernetes v1.11.3+ cluster.
 
 ### To Deploy on the cluster
 **Build and push your image to the location specified by `IMG`:**

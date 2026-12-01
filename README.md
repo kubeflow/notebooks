@@ -21,10 +21,6 @@ Key features of Kubeflow Notebooks:
 
 ## Installation
 
-> [!WARNING]
->
-> Kubeflow Notebooks is currently released as a beta.
-
 Currently, Kubeflow Notebooks must be deployed as part of a Kubeflow platform installation (not as a standalone component (which is planned [in the future](https://github.com/kubeflow/notebooks/issues/1336))).
 
 Please refer to the [Deployment Guide](https://www.kubeflow.org/docs/components/workspaces/operator-guides/deployment-guide/) page for more information.

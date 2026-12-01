@@ -11,7 +11,7 @@ components:
 - ../../components/istio
 ##
 ## TODO: rename this to `prometheus-noauth` and also offer a component that enforces kubernetes RBAC for the ServiceMonitor:
-##       historically this was done with `kube-rbac-proxy`, like in dashboard: https://github.com/kubeflow/dashboard/tree/v2.0.0-rc.0/components/profile-controller/manifests/kustomize/components/prometheus-authz
+##       historically this was done with `kube-rbac-proxy`, like in dashboard: https://github.com/kubeflow/dashboard/tree/v2.0.0/components/profile-controller/manifests/kustomize/components/prometheus-authz
 ##       but there is now a way to do this in native controller-runtime with WithAuthenticationAndAuthorization: https://book.kubebuilder.io/reference/metrics.html
 ##       but either way, we will need to have the correct RBAC and ServiceMonitor changes in this new component.
 #- ../../components/prometheus
