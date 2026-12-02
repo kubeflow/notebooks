@@ -2,3 +2,5 @@ labels:
   - area/controller
 approvers:
   - andyatmiami
+reviewers:
+  - siyuanfoundation
