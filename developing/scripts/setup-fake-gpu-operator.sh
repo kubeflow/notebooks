@@ -95,14 +95,11 @@ helm upgrade --install fgo "${FGO_CHART}" \
 # ================================
 # Wait for GPU capacity to appear
 # ================================
-echo "Waiting for the worker to advertise nvidia.com/gpu capacity..."
-until kubectl get node \
-    -l run.ai/simulated-gpu-node-pool=integration \
-    --timeout=180s \
-    -o jsonpath='{.items[0].status.capacity.nvidia\.com/gpu}' 2>/dev/null | grep -q '[1-9]'; do
-  echo "... (no GPU capacity yet)"
-  sleep 3
-done
+echo "Waiting for the worker to advertise nvidia.com/gpu..."
+kubectl wait node \
+  -l run.ai/simulated-gpu-node-pool=integration \
+  --for=jsonpath='{.status.allocatable.nvidia\.com/gpu}' \
+  --timeout=180s
 
 echo "fake-gpu-operator setup complete"
 kubectl get nodes -o custom-columns=NAME:.metadata.name,GPU:'.status.capacity.nvidia\.com/gpu'
