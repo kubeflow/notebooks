@@ -298,7 +298,11 @@ kubectl exec --namespace <namespace> <workspace-pod> --container main -- nvidia-
 
 > [!NOTE]
 >
-> FGO provides a fake `nvidia-smi` and `nvidia.com/gpu` scheduling only — there is no real device. Do not co-install it alongside a real NVIDIA GPU operator or device plugin.
+> FGO is for scheduling only. It provides the `nvidia.com/gpu` resource and a fake `nvidia-smi`, but there is no real device and no NVML/CUDA inside the pod, so frameworks see no GPU (e.g. `torch.cuda.is_available()` returns `False`).
+>
+> The `nvidia-smi` output is synthetic as well: by default, a running pod reports 100% utilization and all GPU memory in use, even when idle. To simulate a different load, set the `run.ai/simulated-gpu-utilization` pod annotation (e.g. `"10-30"` for 10–30%), for example via `spec.podMetadata.annotations` of the `big_gpu` podConfig in the WorkspaceKind.
+>
+> Do not co-install FGO alongside a real NVIDIA GPU operator or device plugin.
 
 Teardown:
 
