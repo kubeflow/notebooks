@@ -274,7 +274,7 @@ cd developing
 ENABLE_FAKE_GPU=true make tilt-up
 ```
 
-This labels the worker node, installs FGO (via Helm) into the `gpu-operator` namespace, and makes the worker advertise one simulated GPU. A pinned `helm` is downloaded into `developing/bin/` automatically, so no separate installation is needed.
+This labels the worker node, installs FGO (via Helm) into the `gpu-operator` namespace, and makes the worker advertise 8 simulated GPUs (FGO's built-in DGX A100 profile), so several GPU workspaces can run at once. A pinned `helm` is downloaded into `developing/bin/` automatically, so no separate installation is needed.
 
 The GPU workspace options are already defined on the sample WorkspaceKinds, which Tilt does not apply automatically. Apply them, then create a GPU workspace (`spec.podTemplate.options.podConfig: big_gpu`) via the UI spawner or `kubectl`:
 

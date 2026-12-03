@@ -9,19 +9,18 @@
 
 # A single node pool named "integration", matched to the worker(s) via the
 # `run.ai/simulated-gpu-node-pool=integration` node label the setup script
-# applies. We advertise one A100 so the sample `big_gpu` podConfig
-# (limits: nvidia.com/gpu: 1) can schedule.
+# applies. The built-in `a100` profile (a DGX A100) gives each matched node
+# 8 simulated GPUs, so GPU workspaces (e.g. the sample `big_gpu` podConfig)
+# can schedule.
+# NOTE: `profile: a100` relies on `builtinProfiles.enabled` (chart default: true).
 topology:
   nodePools:
-    # Drop the default 2xK80 nodePool
+    # Drop the chart's default 2xK80 nodePool
     default: null
     integration:
       gpu:
         backend: fake
         profile: a100
-      gpuProduct: NVIDIA-A100-SXM4-40GB
-      gpuCount: 1
-      gpuMemory: 40960  # MiB
   nodePoolLabelKey: run.ai/simulated-gpu-node-pool
 
 kwokGpuDevicePlugin:
