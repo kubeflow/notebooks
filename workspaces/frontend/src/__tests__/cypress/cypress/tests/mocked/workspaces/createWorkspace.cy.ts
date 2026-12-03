@@ -197,7 +197,14 @@ describe('Create workspace', () => {
 
       // Resource Name is auto-derived from the (already domain-friendly) Display Name,
       // with a random 4-character hash suffix
-      createWorkspace.findResourceNameValue().invoke('text').should('match', resourceNamePattern);
+      let displayedResourceName = '';
+      createWorkspace
+        .findResourceNameValue()
+        .invoke('text')
+        .should('match', resourceNamePattern)
+        .then((name) => {
+          displayedResourceName = name;
+        });
 
       // Step 5: Summary
       createWorkspace.clickNext();
@@ -221,7 +228,7 @@ describe('Create workspace', () => {
 
       cy.wait('@createWorkspace').then((interception) => {
         expect(interception.response?.statusCode).to.be.equal(200);
-        expect(interception.request.body.data.name).to.match(resourceNamePattern);
+        expect(interception.request.body.data.name).to.equal(displayedResourceName);
         expect(interception.request.body.data).to.have.property('displayName', displayName);
       });
 

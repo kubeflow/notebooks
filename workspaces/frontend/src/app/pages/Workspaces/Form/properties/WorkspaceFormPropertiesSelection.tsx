@@ -27,6 +27,7 @@ interface WorkspaceFormPropertiesSelectionProps {
   homeVolumeMountPath?: string;
   displayNameError: string | null;
   onDisplayNameChange: (value: string) => void;
+  onDisplayNameBlur: () => void;
   resourceNameError: string | null;
   isResourceNameEditing: boolean;
   onStartResourceNameEdit: () => void;
@@ -44,6 +45,7 @@ const WorkspaceFormPropertiesSelection: React.FunctionComponent<
   homeVolumeMountPath,
   displayNameError,
   onDisplayNameChange,
+  onDisplayNameBlur,
   resourceNameError,
   isResourceNameEditing,
   onStartResourceNameEdit,
@@ -126,7 +128,7 @@ const WorkspaceFormPropertiesSelection: React.FunctionComponent<
               validated={displayNameError ? ValidatedOptions.error : ValidatedOptions.default}
               value={selectedProperties.displayName}
               onChange={(_, value) => onDisplayNameChange(value)}
-              onBlur={() => onDisplayNameChange(selectedProperties.displayName.trim())}
+              onBlur={onDisplayNameBlur}
               id="workspace-display-name"
               data-testid="workspace-display-name"
             />
