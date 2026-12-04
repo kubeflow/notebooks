@@ -417,7 +417,12 @@ const WorkspaceTable = React.forwardRef<WorkspaceTableRef, WorkspaceTableProps>(
     // Toolbar actions
     const toolbarActions = canCreateWorkspaces ? (
       <ToolbarItem>
-        <Button variant="primary" ouiaId="Primary" onClick={createWorkspace}>
+        <Button
+          variant="primary"
+          ouiaId="Primary"
+          onClick={createWorkspace}
+          data-testid="create-workspace-button"
+        >
           Create workspace
         </Button>
       </ToolbarItem>
@@ -477,6 +482,7 @@ const WorkspaceTable = React.forwardRef<WorkspaceTableRef, WorkspaceTableProps>(
                         <Tr
                           id={`workspaces-table-row-${rowIndex + 1}`}
                           data-testid={`workspace-row-${rowIndex}`}
+                          data-resource-name={workspace.name}
                           isStriped={rowIndex % 2 === 0}
                         >
                           {visibleColumnKeys.map((columnKey) => {

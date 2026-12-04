@@ -14,7 +14,20 @@ BACKEND_IMG ?= $(REGISTRY)/$(BACKEND_NAME):$(TAG)
 FRONTEND_NAME ?= workspaces-frontend
 FRONTEND_IMG ?= $(REGISTRY)/$(FRONTEND_NAME):$(TAG)
 
+WORKSPACES_NAMESPACE ?= kubeflow-workspaces
+
+# Redeploying uncommitted changes reuses the same "-dirty" tag, so the Deployment spec is
+# unchanged and nothing rolls out. Restart it so the pods run the image just loaded.
+define restart-deployment
+	kubectl -n $(WORKSPACES_NAMESPACE) rollout restart deployment/$(1)
+	kubectl -n $(WORKSPACES_NAMESPACE) rollout status deployment/$(1) --timeout=180s
+endef
+
 KIND_CLUSTER_NAME ?= local-e2e
+export KIND_CLUSTER_NAME
+# The Cypress context guard only allows this cluster unless told otherwise.
+E2E_ALLOWED_CONTEXTS ?= kind-$(KIND_CLUSTER_NAME)
+export E2E_ALLOWED_CONTEXTS
 
 # Setting SHELL to bash allows bash commands to be executed by recipes.
 # Options are set to exit when a recipe line exits non-zero or a piped command fails.
@@ -44,11 +57,17 @@ help: ## Display this help.
 
 ##@ Deployment
 
-.PHONY: setup-cluster
-setup-cluster: check-kubectl check-kind ## Set up a complete kind cluster with cert-manager and Istio.
+.PHONY: setup-kind
+setup-kind: check-kubectl check-kind ## Create a Kind cluster for e2e testing.
 	bash scripts/setup-kind.sh
+
+.PHONY: setup-deps
+setup-deps: check-kubectl check-kind-context ## Install cluster dependencies (cert-manager and Istio).
 	bash scripts/setup-cert-manager.sh
 	bash scripts/setup-istio.sh
+
+.PHONY: setup-cluster
+setup-cluster: setup-kind setup-deps ## Set up a complete kind cluster with cert-manager and Istio.
 
 .PHONY: teardown-cluster
 teardown-cluster: check-kind ## Delete the Kind cluster.
@@ -59,33 +78,45 @@ deploy-controller: check-kind check-kind-context ## Build and deploy the control
 	$(MAKE) -C ../workspaces/controller docker-build IMG=$(CONTROLLER_IMG)
 	kind load docker-image $(CONTROLLER_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/controller deploy IMG=$(CONTROLLER_IMG)
+	$(call restart-deployment,$(CONTROLLER_NAME))
 
 .PHONY: deploy-backend
 deploy-backend: check-kind check-kind-context ## Build and deploy the backend.
 	$(MAKE) -C ../workspaces/backend docker-build IMG=$(BACKEND_IMG)
 	kind load docker-image $(BACKEND_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/backend deploy IMG=$(BACKEND_IMG)
+	$(call restart-deployment,$(BACKEND_NAME))
 
 .PHONY: deploy-frontend
 deploy-frontend: check-kind check-kind-context ## Build and deploy the frontend.
-	$(MAKE) -C ../workspaces/frontend docker-build IMG=$(FRONTEND_IMG)
+	$(MAKE) -C ../workspaces/frontend docker-build IMG=$(FRONTEND_IMG) DEPLOYMENT_MODE=standalone
 	kind load docker-image $(FRONTEND_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/frontend deploy IMG=$(FRONTEND_IMG)
+	$(call restart-deployment,$(FRONTEND_NAME))
 
 .PHONY: deploy-all
 deploy-all: deploy-controller deploy-backend deploy-frontend ## Deploy all components.
 
 ##@ E2E Tests
 
-.PHONY: sanity-check
-sanity-check: check-kind-context ## Verify all components are deployed and responding.
-	@bash scripts/sanity-check.sh
+.PHONY: cluster-readiness
+cluster-readiness: check-kind-context ## Verify all components are deployed and responding.
+	@bash scripts/cluster-readiness.sh
 
-.PHONY: local-e2e
-local-e2e: ## Run e2e tests.
-	@echo "..."
-	@echo "TODO: there are no e2e tests yet, they will be defined in Cypress..."
-	@echo "..."
+# Optional: a single spec (or glob), relative to testing/e2e, e.g.
+#   make test-headless SPEC=cypress/tests/workspace/user/list.cy.ts
+SPEC ?=
+
+.PHONY: test-headless
+test-headless: check-kind-context ## Run Cypress e2e tests headless against deployed stack (SPEC=<path> for one spec).
+	@bash scripts/run-e2e.sh run $(if $(SPEC),--spec "$(SPEC)")
+
+.PHONY: test-interactive
+test-interactive: check-kind-context ## Open the interactive Cypress runner against deployed stack.
+	@bash scripts/run-e2e.sh open
+
+.PHONY: e2e
+e2e: setup-cluster deploy-all cluster-readiness test-headless ## Run full e2e pipeline: cluster setup, deploy, and test.
 
 ##@ Dependencies
 
