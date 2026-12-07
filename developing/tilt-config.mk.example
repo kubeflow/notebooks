@@ -30,6 +30,9 @@
 # Enable a local registry via ctlptl for faster rebuilds
 #ENABLE_REGISTRY ?= true
 
+# Simulate GPUs via the fake-gpu-operator
+#ENABLE_FAKE_GPU ?= true
+
 # Use an alternative container runtime for kind (e.g., podman)
 #KIND_EXPERIMENTAL_PROVIDER ?= podman
 
