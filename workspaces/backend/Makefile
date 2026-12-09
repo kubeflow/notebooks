@@ -115,7 +115,7 @@ GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
 SWAGGER = $(LOCALBIN)/swag
 
 ## Tool Versions
-ENVTEST_VERSION ?= release-0.19
+ENVTEST_VERSION ?= release-0.25
 GOLANGCI_LINT_VERSION ?= v2.14.0
 SWAGGER_VERSION ?= v1.16.6
 
