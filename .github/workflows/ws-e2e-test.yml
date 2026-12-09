@@ -68,7 +68,7 @@ jobs:
         with:
           # NOTE: keep in sync with KIND_VERSION in testing/Makefile and developing/Makefile
           version: v0.33.0
-          config: ./testing/kind-1-35.yaml
+          config: ./testing/kind-1-37.yaml
           cluster_name: ${{ env.KIND_CLUSTER_NAME }}
 
       - name: Install cluster dependencies

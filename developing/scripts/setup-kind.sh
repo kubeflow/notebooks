@@ -7,7 +7,7 @@ set -euo pipefail
 CLUSTER_NAME="tilt"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVELOPING_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-KIND_CONFIG="${DEVELOPING_DIR}/kind-1-35.yaml"
+KIND_CONFIG="${DEVELOPING_DIR}/kind-1-37.yaml"
 LOCALBIN="${DEVELOPING_DIR}/bin"
 
 # Opt-in local container registry
