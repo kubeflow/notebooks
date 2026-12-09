@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTING_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 CLUSTER_NAME="${KIND_CLUSTER_NAME:-local-e2e}"
-KIND_CONFIG="${TESTING_DIR}/kind-1-35.yaml"
+KIND_CONFIG="${TESTING_DIR}/kind-1-37.yaml"
 
 # Check if kind command exists
 if ! command -v kind >/dev/null 2>&1; then

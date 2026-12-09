@@ -10,7 +10,7 @@ set -euo pipefail
 #  - developing/scripts/setup-istio.sh
 #  - testing/scripts/setup-istio.sh
 #  - workspaces/controller/test/utils/certmanager.go
-CERT_MANAGER_VERSION="v1.20.2"
+CERT_MANAGER_VERSION="v1.20.5"
 CERT_MANAGER_URL="https://github.com/jetstack/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.yaml"
 
 # Check if cert-manager is already installed

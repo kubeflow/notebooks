@@ -12,7 +12,7 @@ ARCH ?= linux/arm64/v8,linux/amd64,linux/ppc64le
 
 # The version of Kubernetes to use for envtest.
 # If updating, also update the version referenced in `BinaryAssetsDirectory` of suite_test.go files.
-ENVTEST_K8S_VERSION = 1.31.0
+ENVTEST_K8S_VERSION = 1.37.0
 
 # We set GOTOOLCHAIN to "local+auto" because we use `go-install-tool` to install tools like `kustomize`
 # which may depend on a newer Go version than the local one. While "local+auto" is the implied default,
@@ -157,9 +157,9 @@ ISTIOCTL ?= $(LOCALBIN)/istioctl
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
 
 ## Tool Versions
-CONTROLLER_TOOLS_VERSION ?= v0.20.1
-ENVTEST_VERSION ?= release-0.19
-ISTIOCTL_VERSION ?= 1.27.3
+CONTROLLER_TOOLS_VERSION ?= v0.23.0
+ENVTEST_VERSION ?= release-0.25
+ISTIOCTL_VERSION ?= 1.32.1
 GOLANGCI_LINT_VERSION ?= v2.14.0
 
 .PHONY: controller-gen
