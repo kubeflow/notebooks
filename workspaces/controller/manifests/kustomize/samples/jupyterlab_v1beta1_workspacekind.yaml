@@ -651,9 +651,16 @@ spec:
 
               ## resource configs for the "main" container in the pod
               ##  - https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.27/#resourcerequirements-v1-core
+              ##  - set limits as well as requests: a namespace ResourceQuota that caps
+              ##    limits.cpu / limits.memory rejects pods that do not specify limits
+              ##  - a LimitRange in the namespace can supply defaults for pods without values
+              ##  - limits equal to requests give the pod Guaranteed QoS
               ##
               resources:
                 requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
                   cpu: 100m
                   memory: 128Mi
 
@@ -700,6 +707,9 @@ spec:
             spec:
               resources:
                 requests:
+                  cpu: 1000m
+                  memory: 2Gi
+                limits:
                   cpu: 1000m
                   memory: 2Gi
 
