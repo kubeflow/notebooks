@@ -228,6 +228,8 @@ if enable_frontend:
         "ghcr.io/kubeflow/notebooks/workspaces-frontend",
         dockerfile=os.path.join(frontend_dir, "Dockerfile.dev"),
         context=frontend_dir,
+        # Reuse npm's download cache across Tilt rebuilds (BuildKit cache mount).
+        build_args={"NPM_CACHE": "1"},
         live_update=[
             # Sync source files into the container
             # Changes to these files trigger webpack HMR without container restart
