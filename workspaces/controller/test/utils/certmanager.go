@@ -27,7 +27,7 @@ const (
 	//  - developing/scripts/setup-istio.sh
 	//  - testing/scripts/setup-istio.sh
 	//  - workspaces/controller/test/utils/certmanager.go
-	certManagerVersion = "v1.20.2"
+	certManagerVersion = "v1.20.5"
 	certManagerURLTmpl = "https://github.com/jetstack/cert-manager/releases/download/%s/cert-manager.yaml"
 )
 
