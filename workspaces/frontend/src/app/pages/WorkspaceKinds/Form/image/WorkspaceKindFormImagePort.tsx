@@ -123,6 +123,9 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
               // Validate every row; touched state only controls which errors are shown.
               const rowErrors = validatePort(p, index, ports, declaredPorts);
               const errors = isTouched ? rowErrors : {};
+              const idErrorId = `port-id-error-${index}`;
+              const displayNameErrorId = `port-display-name-error-${index}`;
+              const portErrorId = `port-number-error-${index}`;
               // Missing declarations block every row, so show that error even before interaction.
               const idError = isTouched || declaredPorts.length === 0 ? rowErrors.id : undefined;
               // Hide IDs assigned to other rows, but keep this row's own selection.
@@ -146,6 +149,7 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
                       id={`port-id-select-${index}`}
                       data-testid={`port-id-select-${index}`}
                       validated={idError ? 'error' : 'default'}
+                      aria-describedby={idError ? idErrorId : undefined}
                     >
                       <FormSelectOption value="" label="Select ID" />
                       {isUndeclaredId && (
@@ -157,7 +161,9 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
                     </FormSelect>
                     {idError && (
                       <HelperText>
-                        <HelperTextItem variant="error">{idError}</HelperTextItem>
+                        <HelperTextItem variant="error" id={idErrorId}>
+                          {idError}
+                        </HelperTextItem>
                       </HelperText>
                     )}
                   </Td>
@@ -170,10 +176,15 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
                       id={`port-display-name-input-${index}`}
                       data-testid={`port-display-name-input-${index}`}
                       validated={isTouched && errors.displayName ? 'error' : 'default'}
+                      aria-describedby={
+                        isTouched && errors.displayName ? displayNameErrorId : undefined
+                      }
                     />
                     {isTouched && errors.displayName && (
                       <HelperText>
-                        <HelperTextItem variant="error">{errors.displayName}</HelperTextItem>
+                        <HelperTextItem variant="error" id={displayNameErrorId}>
+                          {errors.displayName}
+                        </HelperTextItem>
                       </HelperText>
                     )}
                   </Td>
@@ -186,10 +197,13 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
                       id={`port-number-input-${index}`}
                       data-testid={`port-number-input-${index}`}
                       validated={isTouched && errors.port ? 'error' : 'default'}
+                      aria-describedby={isTouched && errors.port ? portErrorId : undefined}
                     />
                     {isTouched && errors.port && (
                       <HelperText>
-                        <HelperTextItem variant="error">{errors.port}</HelperTextItem>
+                        <HelperTextItem variant="error" id={portErrorId}>
+                          {errors.port}
+                        </HelperTextItem>
                       </HelperText>
                     )}
                   </Td>

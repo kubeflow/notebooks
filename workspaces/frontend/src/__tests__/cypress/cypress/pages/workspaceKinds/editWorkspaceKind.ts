@@ -1224,7 +1224,9 @@ class EditWorkspaceKind {
   }
 
   assertPortRowCount(count: number) {
-    this.findPortsTable().find('[data-testid^="port-row-"]').should('have.length', count);
+    this.findPortsTable()
+      .findAllByTestId(/^port-row-\d+$/)
+      .should('have.length', count);
   }
 
   findAddPortButton() {
@@ -1245,11 +1247,11 @@ class EditWorkspaceKind {
   }
 
   assertPortIdOptionPresent(index: number, id: string) {
-    this.findPortIdSelect(index).find(`option[value="${id}"]`).should('exist');
+    this.findPortIdSelect(index).findByRole('option', { name: id }).should('exist');
   }
 
   assertPortIdOptionMissing(index: number, id: string) {
-    this.findPortIdSelect(index).find(`option[value="${id}"]`).should('not.exist');
+    this.findPortIdSelect(index).findByRole('option', { name: id }).should('not.exist');
   }
 
   // Inline display name field
