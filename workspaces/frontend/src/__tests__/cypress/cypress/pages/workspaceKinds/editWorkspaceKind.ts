@@ -1219,10 +1219,6 @@ class EditWorkspaceKind {
     return cy.findByTestId('ports-table');
   }
 
-  assertPortsTableVisible() {
-    this.findPortsTable().should('be.visible');
-  }
-
   assertPortRowCount(count: number) {
     this.findPortsTable()
       .findAllByTestId(/^port-row-\d+$/)
@@ -1244,10 +1240,6 @@ class EditWorkspaceKind {
 
   selectPortId(index: number, id: string) {
     this.findPortIdSelect(index).select(id);
-  }
-
-  assertPortIdOptionPresent(index: number, id: string) {
-    this.findPortIdSelect(index).findByRole('option', { name: id }).should('exist');
   }
 
   assertPortIdOptionMissing(index: number, id: string) {

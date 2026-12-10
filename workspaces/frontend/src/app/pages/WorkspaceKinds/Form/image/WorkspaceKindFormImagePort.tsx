@@ -13,6 +13,11 @@ import { V1Beta1WorkspaceKindPort } from '~/generated/data-contracts';
 import { EditableTableSection } from '~/app/pages/WorkspaceKinds/Form/EditableRowsTable';
 import { validatePort } from '~/app/pages/WorkspaceKinds/Form/helpers';
 
+interface PortRowState {
+  touched: boolean;
+  portInput: string;
+}
+
 interface WorkspaceKindFormImagePortProps {
   ports: WorkspaceKindImagePort[];
   setPorts: (ports: WorkspaceKindImagePort[]) => void;
@@ -24,76 +29,34 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
   setPorts,
   declaredPorts = [],
 }) => {
-  // All rows that existed on first render start as touched (they already have data).
-  // Newly added rows become touched on first field interaction.
-  const [touchedRows, setTouchedRows] = useState<Set<number>>(
-    () => new Set(ports.map((_, i) => i)),
+  // Per-row UI state, kept index-aligned with `ports`. `portInput` holds the raw text of the
+  // port-number field so intermediate values (e.g. "" or "8" before "88") are not coerced.
+  // Rows that exist on first render start touched; added rows show errors after first edit.
+  const [rows, setRows] = useState<PortRowState[]>(() =>
+    ports.map((p) => ({ touched: true, portInput: String(p.port) })),
   );
 
-  // Local string state for the port-number text field, so intermediate values (e.g. typing
-  // "8" before "88") don't get coerced to a numeric representation between keystrokes.
-  const [portInputs, setPortInputs] = useState<Record<number, string>>(() => {
-    const init: Record<number, string> = {};
-    ports.forEach((p, i) => {
-      init[i] = String(p.port);
-    });
-    return init;
-  });
-
-  const markTouched = (index: number) => {
-    setTouchedRows((prev) => {
-      if (prev.has(index)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.add(index);
-      return next;
-    });
-  };
+  const updateRow = (index: number, update: Partial<PortRowState>) =>
+    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...update } : r)));
 
   const updatePort = (index: number, update: Partial<WorkspaceKindImagePort>) => {
-    markTouched(index);
+    updateRow(index, { touched: true });
     setPorts(ports.map((p, i) => (i === index ? { ...p, ...update } : p)));
   };
 
   const handlePortNumberChange = (index: number, val: string) => {
-    setPortInputs((prev) => ({ ...prev, [index]: val }));
+    updateRow(index, { portInput: val });
     const num = Number(val);
     updatePort(index, { port: Number.isNaN(num) ? 0 : num });
   };
 
   const addPort = () => {
-    const newIndex = ports.length;
-    setPortInputs((prev) => ({ ...prev, [newIndex]: '' }));
-    // New row intentionally not added to touchedRows — errors won't show until first interaction.
+    setRows((prev) => [...prev, { touched: false, portInput: '' }]);
     setPorts([...ports, { id: '', displayName: '', port: 0, protocol: 'HTTP' }]);
   };
 
   const removePort = (index: number) => {
-    // Shift touched indices down past the removed row.
-    setTouchedRows((prev) => {
-      const next = new Set<number>();
-      prev.forEach((i) => {
-        if (i < index) {
-          next.add(i);
-        } else if (i > index) {
-          next.add(i - 1);
-        }
-      });
-      return next;
-    });
-    setPortInputs((prev) => {
-      const next: Record<number, string> = {};
-      Object.entries(prev).forEach(([k, v]) => {
-        const ki = Number(k);
-        if (ki < index) {
-          next[ki] = v;
-        } else if (ki > index) {
-          next[ki - 1] = v;
-        }
-      });
-      return next;
-    });
+    setRows((prev) => prev.filter((_, i) => i !== index));
     setPorts(ports.filter((_, i) => i !== index));
   };
 
@@ -119,7 +82,8 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
           </Thead>
           <Tbody>
             {ports.map((p, index) => {
-              const isTouched = touchedRows.has(index);
+              const row = rows[index] as PortRowState | undefined;
+              const isTouched = row?.touched ?? false;
               // Validate every row; touched state only controls which errors are shown.
               const rowErrors = validatePort(p, index, ports, declaredPorts);
               const errors = isTouched ? rowErrors : {};
@@ -190,7 +154,7 @@ export const WorkspaceKindFormImagePort: React.FC<WorkspaceKindFormImagePortProp
                   </Td>
                   <Td dataLabel="Port" data-testid={`port-number-cell-${index}`}>
                     <TextInput
-                      value={portInputs[index] ?? String(p.port)}
+                      value={row?.portInput ?? String(p.port)}
                       onChange={(_, val) => handlePortNumberChange(index, val)}
                       type="number"
                       aria-label={`Port number for row ${index}`}

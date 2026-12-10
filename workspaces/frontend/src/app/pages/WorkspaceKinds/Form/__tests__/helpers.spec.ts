@@ -8,6 +8,7 @@ import {
   getRedirectMessageError,
   normalizeRedirect,
   REDIRECT_MESSAGE_ALLOWED_CHARS_MESSAGE,
+  validatePort,
 } from '~/app/pages/WorkspaceKinds/Form/helpers';
 import { convertToFormData } from '~/app/pages/WorkspaceKinds/Form/WorkspaceKindForm';
 
@@ -15,7 +16,12 @@ jest.mock('monaco-yaml', () => ({
   configureMonacoYaml: jest.fn(),
 }));
 import { mockPodConfig } from '~/__mocks__/mockResources';
-import { WorkspaceKindFormData, WorkspaceKindPodConfigValue, ImagePullPolicy } from '~/app/types';
+import {
+  WorkspaceKindFormData,
+  WorkspaceKindImagePort,
+  WorkspaceKindPodConfigValue,
+  ImagePullPolicy,
+} from '~/app/types';
 import {
   WorkspacekindsWorkspaceKindUpdate,
   V1Beta1FilterRuleScope,
@@ -27,6 +33,8 @@ import {
   OptionsOptionRedirect,
   OptionsRedirectMessageLevel,
   V1Beta1RedirectMessageLevel,
+  V1Beta1ImagePortProtocol,
+  V1Beta1WorkspaceKindPort,
 } from '~/generated/data-contracts';
 
 const buildMockApiUpdate = (
@@ -1106,5 +1114,65 @@ describe('normalizeRedirect', () => {
         text: ' x',
       },
     });
+  });
+});
+
+describe('validatePort', () => {
+  const declared: V1Beta1WorkspaceKindPort[] = ['http', 'jupyter'].map((id) => ({
+    id,
+    defaultDisplayName: id,
+    protocol: V1Beta1ImagePortProtocol.ImagePortProtocolHTTP,
+  }));
+  const port = (overrides: Partial<WorkspaceKindImagePort> = {}): WorkspaceKindImagePort => ({
+    id: 'http',
+    displayName: '',
+    port: 8888,
+    protocol: 'HTTP',
+    ...overrides,
+  });
+  const validate = (p: WorkspaceKindImagePort, others: WorkspaceKindImagePort[] = []) =>
+    validatePort(p, 0, [p, ...others], declared);
+
+  const RANGE = 'Port must be between 1 and 65535';
+  it.each([
+    [1, undefined],
+    [65535, undefined],
+    [0, RANGE],
+    [-1, RANGE],
+    [65536, RANGE],
+    [8888.5, RANGE],
+  ])('port %p -> %p', (value, expected) => {
+    expect(validate(port({ port: value })).port).toBe(expected);
+  });
+
+  const MIN = 'Display name must be at least 2 characters';
+  const MAX = 'Display name cannot exceed 64 characters';
+  // Lengths are Unicode code points (CRD MinLength/MaxLength), not UTF-16 units.
+  it.each([
+    ['empty (optional)', '', undefined],
+    ['1 char', 'X', MIN],
+    ['2 chars', 'JL', undefined],
+    ['1 astral code point', '😀', MIN],
+    ['2 astral code points', '😀😀', undefined],
+    ['64 chars', 'a'.repeat(64), undefined],
+    ['65 chars', 'a'.repeat(65), MAX],
+    ['64 astral code points', '😀'.repeat(64), undefined],
+    ['65 astral code points', '😀'.repeat(65), MAX],
+  ])('display name %s', (_, displayName, expected) => {
+    expect(validate(port({ displayName })).displayName).toBe(expected);
+  });
+
+  it.each([
+    ['a declared ID', port(), [], declared, undefined],
+    ['an empty ID', port({ id: '' }), [], declared, 'Port ID is required'],
+    ['an undeclared ID', port({ id: 'legacy' }), [], declared, 'ID must reference a declared port'],
+    ['an ID used by another row', port(), [port({ port: 8889 })], declared, 'ID must be unique'],
+    ['any ID when none are declared', port(), [], [], 'No ports are declared in the pod template'],
+  ])('id: %s', (_, p, others, declaredPorts, expected) => {
+    expect(validatePort(p, 0, [p, ...others], declaredPorts).id).toBe(expected);
+  });
+
+  it('rejects a port number used by another row', () => {
+    expect(validate(port(), [port({ id: 'jupyter' })]).port).toBe('Port number is already in use');
   });
 });
