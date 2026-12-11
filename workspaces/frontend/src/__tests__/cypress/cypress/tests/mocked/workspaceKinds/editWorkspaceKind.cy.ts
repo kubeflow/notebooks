@@ -1589,6 +1589,11 @@ describe('Edit workspace kind', () => {
       cy.wait('@updateWorkspaceKind').then((interception) => {
         expect(interception.request.method).to.equal('PUT');
         expect(interception.request.body.data.spawner.description).to.equal('Updated description');
+        // Untouched ports survive an unrelated save.
+        const { ports } =
+          interception.request.body.data.podTemplate.options.imageConfig.values[0].spec;
+        expect(ports).to.have.length(1);
+        expect(ports[0]).to.deep.include({ id: 'http', port: 8888 });
       });
 
       workspaceKinds.verifyPageURL();
@@ -1827,7 +1832,7 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.typePortNumber(index, port);
     };
 
-    it('adds, edits and removes ports, then saves, reopens and submits them', () => {
+    it('adds, edits and removes ports, then shows the saved ports on the next visit', () => {
       const { mockWorkspaceKind } = setupEditWorkspaceKind();
       interceptUpdate(mockWorkspaceKind.name, buildMockWorkspaceKindUpdate(mockWorkspaceKind));
       visitEditWorkspaceKind(mockWorkspaceKind.name);
@@ -1848,16 +1853,6 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.typePortNumber(2, '8890');
       editWorkspaceKind.typePortDisplayName(2, 'JupyterLab');
       editWorkspaceKind.submitImageModal();
-
-      openFirstImage();
-      editWorkspaceKind.assertPortRowCount(3);
-      editWorkspaceKind.assertPortIdCell(0, 'http');
-      editWorkspaceKind.assertPortDisplayNameCell(0, 'HTTP Main');
-      editWorkspaceKind.assertPortIdCell(1, 'tf');
-      editWorkspaceKind.assertPortNumberCell(1, '6006');
-      editWorkspaceKind.assertPortIdCell(2, 'jupyter');
-      editWorkspaceKind.assertPortNumberCell(2, '8890');
-      editWorkspaceKind.submitImageModal();
       editWorkspaceKind.clickSubmit();
 
       cy.wait('@updateWorkspaceKind').then((interception) => {
@@ -1868,7 +1863,25 @@ describe('Edit workspace kind', () => {
           { id: 'tf', port: 6006 },
           { id: 'jupyter', displayName: 'JupyterLab', port: 8890 },
         ]);
+        // Serve the saved payload on the next visit.
+        cy.interceptApi(
+          'GET /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+          mockModArchResponse(body),
+        ).as('getSavedWorkspaceKind');
       });
+
+      editWorkspaceKind.visit(mockWorkspaceKind.name);
+      cy.wait('@getSavedWorkspaceKind');
+      openFirstImage();
+      editWorkspaceKind.assertPortRowCount(3);
+      editWorkspaceKind.assertPortIdCell(0, 'http');
+      editWorkspaceKind.assertPortDisplayNameCell(0, 'HTTP Main');
+      editWorkspaceKind.assertPortIdCell(1, 'tf');
+      editWorkspaceKind.assertPortNumberCell(1, '6006');
+      editWorkspaceKind.assertPortIdCell(2, 'jupyter');
+      editWorkspaceKind.assertPortNumberCell(2, '8890');
+      editWorkspaceKind.assertPortDisplayNameCell(2, 'JupyterLab');
     });
 
     it('disables image Save while any port row is invalid', () => {
@@ -1937,32 +1950,6 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.assertPortNumberCell(1, '8889');
     });
 
-    it('shows every port of a multi-port WorkspaceKind loaded from the API', () => {
-      const { mockWorkspaceKind } = setupEditWorkspaceKind();
-      const multiPortUpdate = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
-      multiPortUpdate.podTemplate.options.imageConfig.values[0].spec.ports = [
-        { id: 'http', port: 8888 },
-        { id: 'jupyter', port: 8889, displayName: 'JupyterLab' },
-        { id: 'tf', port: 6006 },
-      ];
-      cy.interceptApi(
-        'GET /api/:apiVersion/workspacekinds/:kind',
-        { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
-        mockModArchResponse(multiPortUpdate),
-      ).as('getWorkspaceKindMultiPort');
-
-      editWorkspaceKind.visit(mockWorkspaceKind.name);
-      cy.wait('@getWorkspaceKindMultiPort');
-      openFirstImage();
-
-      editWorkspaceKind.assertPortRowCount(3);
-      editWorkspaceKind.assertPortIdCell(1, 'jupyter');
-      editWorkspaceKind.assertPortNumberCell(1, '8889');
-      editWorkspaceKind.assertPortDisplayNameCell(1, 'JupyterLab');
-      editWorkspaceKind.assertPortIdCell(2, 'tf');
-      editWorkspaceKind.assertImageModalSaveDisabled(false);
-    });
-
     // The CRD requires at least one port, but an empty list from the API must not crash the form.
     it('disables image Save for an image loaded with no ports', () => {
       const { mockWorkspaceKind } = setupEditWorkspaceKind();
@@ -1981,23 +1968,6 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.findPortsTable().should('not.exist');
       editWorkspaceKind.findAddPortButton().should('be.visible');
       editWorkspaceKind.assertImageModalSaveDisabled(true);
-    });
-
-    it('keeps an untouched single port when saving other changes', () => {
-      const { mockWorkspaceKind } = setupEditWorkspaceKind();
-      interceptUpdate(mockWorkspaceKind.name, buildMockWorkspaceKindUpdate(mockWorkspaceKind));
-      visitEditWorkspaceKind(mockWorkspaceKind.name);
-
-      editWorkspaceKind.expandPropertiesSection();
-      editWorkspaceKind.typeDescription('Updated description for single-port test');
-      editWorkspaceKind.clickSubmit();
-
-      cy.wait('@updateWorkspaceKind').then((interception) => {
-        const { ports } =
-          interception.request.body.data.podTemplate.options.imageConfig.values[0].spec;
-        expect(ports).to.have.length(1);
-        expect(ports[0]).to.deep.include({ id: 'http', port: 8888 });
-      });
     });
   });
 });
