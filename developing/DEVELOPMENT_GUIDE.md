@@ -163,6 +163,8 @@ What this does:
 >
 > The `kubeflow-registry` container (and its cached image layers) outlives the cluster, so it is reused if the cluster is deleted or recreated. Enabling it on an existing `tilt` cluster that was created without the registry recreates the cluster. Disabling it afterwards does not remove the registry wiring, so Tilt keeps pushing to the registry until the cluster is recreated.
 >
+> The registry listens on `localhost:5001` (override with `REGISTRY_PORT`; changing it recreates the registry). With `KIND_EXPERIMENTAL_PROVIDER=podman`, Podman must also be configured to allow plain-HTTP pushes to that address. `make tilt-up` checks for this and, if it's missing, prints the one-time command to add the required `registries.conf` entry.
+>
 > `ctlptl` sends anonymized usage statistics by default; opt out with `./bin/ctlptl-* analytics opt out`.
 
 > [!TIP]
