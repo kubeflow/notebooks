@@ -1,6 +1,6 @@
 # Contributing to Kubeflow Notebooks
 
-For information on developing Kubeflow Notebooks, please see [`devloping/DEVELOPMENT_GUIDE.md`](./developing/DEVELOPMENT_GUIDE.md).
+For information on developing Kubeflow Notebooks, please see [`developing/DEVELOPMENT_GUIDE.md`](./developing/DEVELOPMENT_GUIDE.md).
 
 Welcome to the Kubeflow Notebooks project!
 Contributions are welcome via GitHub pull requests.

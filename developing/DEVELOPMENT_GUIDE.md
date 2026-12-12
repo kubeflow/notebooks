@@ -4,15 +4,15 @@ Thanks for your interest in developing Kubeflow Notebooks v2!
 
 This document provides instructions to help you set up your development environment and get started with contributing to the project.
 
-Please refer to the [`CONTRIBUTING.md`](CONTRIBUTING.md) for general guidelines on contributing to the project.
+Please refer to the [`CONTRIBUTING.md`](../CONTRIBUTING.md) for general guidelines on contributing to the project.
 
 ## Project Structure
 
 Kubeflow Notebooks v2 is organized into several key components:
 
-- [`workspaces/controller`](workspaces/controller): A Kubernetes controller and webook written in Go.
-- [`workspaces/backend`](workspaces/backend): A backend API server written in Go _(note: also uses controller-runtime)_
-- [`workspaces/frontend`](workspaces/frontend): A React-based frontend application.
+- [`workspaces/controller`](../workspaces/controller): A Kubernetes controller and webook written in Go.
+- [`workspaces/backend`](../workspaces/backend): A backend API server written in Go _(note: also uses controller-runtime)_
+- [`workspaces/frontend`](../workspaces/frontend): A React-based frontend application.
 
 ## Development Workflow
 
@@ -48,7 +48,7 @@ Kubeflow Notebooks v2 is organized into several key components:
 
 ### STEP 4 - Submit a pull request
 
-- Follow the [contributing guidelines](CONTRIBUTING.md)
+- Follow the [contributing guidelines](../CONTRIBUTING.md)
 - Remember to raise your PR against the `notebooks-v2` branch
 - Ensure your PR includes:
   - A clear description of the changes
