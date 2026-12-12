@@ -7,7 +7,7 @@ replace github.com/kubeflow/notebooks/workspaces/controller => ../controller
 require (
 	github.com/go-logr/logr v1.4.4
 	github.com/julienschmidt/httprouter v1.3.0
-	github.com/klauspost/compress v1.19.2
+	github.com/klauspost/compress v1.20.2
 	github.com/kubeflow/notebooks/workspaces/controller v0.0.0
 	github.com/onsi/ginkgo/v2 v2.32.1
 	github.com/onsi/gomega v1.42.1
