@@ -1,4 +1,5 @@
 import React from 'react';
+import uniqueId from 'lodash-es/uniqueId';
 import { Button } from '@patternfly/react-core/dist/esm/components/Button';
 import {
   FormFieldGroupExpandable,
@@ -8,6 +9,13 @@ import { Table, Thead, Tbody, Tr, Th } from '@patternfly/react-table/dist/esm/co
 import { PlusCircleIcon } from '@patternfly/react-icons/dist/esm/icons/plus-circle-icon';
 import { SecretKeyValuePair } from '~/app/hooks/useSecret';
 import SecretKeyValuePairInput from '~/app/pages/Workspaces/Form/properties/secrets/SecretKeyValuePairInput';
+
+export const createEmptyKeyValuePair = (): SecretKeyValuePair => ({
+  kind: 'new',
+  rowId: uniqueId('new-'),
+  key: '',
+  value: '',
+});
 
 interface SecretsDataTableProps {
   rows: SecretKeyValuePair[];
@@ -55,7 +63,7 @@ export const SecretsDataTable: React.FC<SecretsDataTableProps> = ({
           <Tbody>
             {rows.map((row, index) => (
               <SecretKeyValuePairInput
-                key={index}
+                key={row.kind === 'new' ? row.rowId : `existing-${row.key}`}
                 index={index}
                 row={row}
                 onChange={(updatedRow) =>
@@ -72,7 +80,7 @@ export const SecretsDataTable: React.FC<SecretsDataTableProps> = ({
         variant="link"
         icon={<PlusCircleIcon />}
         data-testid="another-key-value-pair-button"
-        onClick={() => setRows([...rows, { key: '', kind: 'new', value: '' }])}
+        onClick={() => setRows([...rows, createEmptyKeyValuePair()])}
       >
         Add key-value pair
       </Button>

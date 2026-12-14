@@ -63,6 +63,22 @@ describe('SecretsCreateModal errors', () => {
     mockSecretLoad();
   });
 
+  it('keeps the next value masked when a revealed row is removed', async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await fillKeyValuePair(user);
+    await user.click(screen.getByTestId('another-key-value-pair-button'));
+    await user.type(screen.getByLabelText('Key row 2'), 'token');
+    await user.type(screen.getByLabelText('Value row 2'), 'private-value');
+
+    await user.click(screen.getAllByRole('button', { name: 'Show password' })[0]);
+    expect(screen.getByLabelText('Value row 1')).toHaveAttribute('type', 'text');
+    await user.click(screen.getByRole('button', { name: 'Delete key username' }));
+
+    expect(screen.getByLabelText('Value row 1')).toHaveValue('private-value');
+    expect(screen.getByLabelText('Value row 1')).toHaveAttribute('type', 'password');
+  });
+
   it('does not show a validation error before the first submit', () => {
     renderModal();
     expect(screen.queryByTestId('error-alert')).not.toBeInTheDocument();
@@ -236,6 +252,18 @@ describe('editing undisclosed secret data', () => {
     expect(screen.queryByTestId('value-input')).not.toBeInTheDocument();
     await user.click(screen.getByTestId('secret-modal-submit-button'));
     expectUpdate({ username: {}, password: {} });
+  });
+
+  it('keeps visibility with the replacement value when an earlier key is removed', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.click(screen.getByRole('button', { name: 'Replace value for password' }));
+    await user.type(screen.getByLabelText('Value row 2'), 'replacement');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    await user.click(screen.getByRole('button', { name: 'Delete key username' }));
+
+    expect(screen.getByLabelText('Value row 1')).toHaveValue('replacement');
+    expect(screen.getByLabelText('Value row 1')).toHaveAttribute('type', 'text');
   });
 
   it('can mark a mutable secret immutable while keeping its undisclosed values', async () => {
