@@ -412,6 +412,11 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.typeImageDescription('A new test image');
       editWorkspaceKind.typeImageUrl('quay.io/test/new-image:v1.0.0');
 
+      // A new image starts with no ports; add one so the Save button is enabled.
+      editWorkspaceKind.clickAddPortButton();
+      editWorkspaceKind.selectPortId(0, 'http');
+      editWorkspaceKind.typePortNumber(0, '8888');
+
       editWorkspaceKind.submitImageModal();
 
       editWorkspaceKind.assertImageModalVisible(false);
@@ -1584,6 +1589,11 @@ describe('Edit workspace kind', () => {
       cy.wait('@updateWorkspaceKind').then((interception) => {
         expect(interception.request.method).to.equal('PUT');
         expect(interception.request.body.data.spawner.description).to.equal('Updated description');
+        // Untouched ports survive an unrelated save.
+        const { ports } =
+          interception.request.body.data.podTemplate.options.imageConfig.values[0].spec;
+        expect(ports).to.have.length(1);
+        expect(ports[0]).to.deep.include({ id: 'http', port: 8888 });
       });
 
       workspaceKinds.verifyPageURL();
@@ -1797,6 +1807,167 @@ describe('Edit workspace kind', () => {
 
       // The guard short-circuits before the form mounts, so the individual kind is never fetched.
       cy.get('@getWorkspaceKind.all').should('have.length', 0);
+    });
+  });
+
+  describe('Port configuration', () => {
+    const openFirstImage = () => {
+      editWorkspaceKind.expandImageConfigSection();
+      editWorkspaceKind.clickImageTableRowKebab(0);
+      editWorkspaceKind.clickEditImage();
+    };
+
+    const interceptUpdate = (kind: string, update: WorkspacekindsWorkspaceKindUpdate) =>
+      cy
+        .interceptApi(
+          'PUT /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind } },
+          mockModArchResponse(update),
+        )
+        .as('updateWorkspaceKind');
+
+    const addPort = (index: number, id: string, port: string) => {
+      editWorkspaceKind.clickAddPortButton();
+      editWorkspaceKind.selectPortId(index, id);
+      editWorkspaceKind.typePortNumber(index, port);
+    };
+
+    it('adds, edits and removes ports, then shows the saved ports on the next visit', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      interceptUpdate(mockWorkspaceKind.name, buildMockWorkspaceKindUpdate(mockWorkspaceKind));
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      openFirstImage();
+
+      editWorkspaceKind.assertPortRowCount(1);
+      editWorkspaceKind.assertPortRemoveDisabled(0, true);
+
+      // Build http(0), jupyter(1), tf(2), edit the existing row, then drop the middle one.
+      addPort(1, 'jupyter', '8889');
+      addPort(2, 'tf', '6006');
+      editWorkspaceKind.typePortDisplayName(0, 'HTTP Main');
+      editWorkspaceKind.clickPortRemove(1);
+      // Re-adding after a removal must land on a fresh, blank row.
+      editWorkspaceKind.clickAddPortButton();
+      editWorkspaceKind.assertPortNumberCell(2, '');
+      editWorkspaceKind.selectPortId(2, 'jupyter');
+      editWorkspaceKind.typePortNumber(2, '8890');
+      editWorkspaceKind.typePortDisplayName(2, 'JupyterLab');
+      editWorkspaceKind.submitImageModal();
+      editWorkspaceKind.clickSubmit();
+
+      cy.wait('@updateWorkspaceKind').then((interception) => {
+        const body = interception.request.body.data;
+        expect(body.spawner.displayName).to.equal(mockWorkspaceKind.displayName);
+        expect(body.podTemplate.options.imageConfig.values[0].spec.ports).to.deep.equal([
+          { id: 'http', displayName: 'HTTP Main', port: 8888 },
+          { id: 'tf', port: 6006 },
+          { id: 'jupyter', displayName: 'JupyterLab', port: 8890 },
+        ]);
+        // Serve the saved payload on the next visit.
+        cy.interceptApi(
+          'GET /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+          mockModArchResponse(body),
+        ).as('getSavedWorkspaceKind');
+      });
+
+      editWorkspaceKind.visit(mockWorkspaceKind.name);
+      cy.wait('@getSavedWorkspaceKind');
+      openFirstImage();
+      editWorkspaceKind.assertPortRowCount(3);
+      editWorkspaceKind.assertPortIdCell(0, 'http');
+      editWorkspaceKind.assertPortDisplayNameCell(0, 'HTTP Main');
+      editWorkspaceKind.assertPortIdCell(1, 'tf');
+      editWorkspaceKind.assertPortNumberCell(1, '6006');
+      editWorkspaceKind.assertPortIdCell(2, 'jupyter');
+      editWorkspaceKind.assertPortNumberCell(2, '8890');
+      editWorkspaceKind.assertPortDisplayNameCell(2, 'JupyterLab');
+    });
+
+    it('disables image Save while any port row is invalid', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      openFirstImage();
+      editWorkspaceKind.assertImageModalSaveDisabled(false);
+
+      // A new row blocks Save but shows no errors until it is edited.
+      editWorkspaceKind.clickAddPortButton();
+      editWorkspaceKind.assertImageModalSaveDisabled(true);
+      cy.contains('Port ID is required').should('not.exist');
+      editWorkspaceKind.assertPortIdOptionMissing(1, 'http');
+
+      editWorkspaceKind.selectPortId(1, 'jupyter');
+      editWorkspaceKind.assertPortIdOptionMissing(0, 'jupyter');
+      editWorkspaceKind.typePortNumber(1, '8888');
+      cy.contains('Port number is already in use').should('be.visible');
+      editWorkspaceKind.assertImageModalSaveDisabled(true);
+
+      editWorkspaceKind.typePortNumber(1, '0');
+      cy.contains('Port must be between 1 and 65535').should('be.visible');
+      editWorkspaceKind.assertImageModalSaveDisabled(true);
+
+      editWorkspaceKind.typePortNumber(1, '8889');
+      editWorkspaceKind.typePortDisplayName(1, 'X');
+      cy.contains('Display name must be at least 2 characters').should('be.visible');
+      editWorkspaceKind.assertImageModalSaveDisabled(true);
+
+      // Display name is optional, so clearing it makes the row valid.
+      editWorkspaceKind.findPortDisplayNameInput(1).clear();
+      editWorkspaceKind.assertImageModalSaveDisabled(false);
+    });
+
+    it('discards port changes when the image modal is cancelled', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      openFirstImage();
+
+      addPort(1, 'jupyter', '8889');
+      editWorkspaceKind.assertPortRowCount(2);
+      editWorkspaceKind.cancelImageModal();
+
+      openFirstImage();
+      editWorkspaceKind.assertPortRowCount(1);
+      editWorkspaceKind.assertPortIdCell(0, 'http');
+    });
+
+    it('keeps ports when switching Form → YAML → Form', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      openFirstImage();
+      addPort(1, 'jupyter', '8889');
+      editWorkspaceKind.submitImageModal();
+
+      editWorkspaceKind.clickYamlTab();
+      editWorkspaceKind.assertYamlTabActive();
+      editWorkspaceKind.clickFormTab();
+      editWorkspaceKind.assertFormTabActive();
+
+      openFirstImage();
+      editWorkspaceKind.assertPortRowCount(2);
+      editWorkspaceKind.assertPortIdCell(0, 'http');
+      editWorkspaceKind.assertPortNumberCell(0, '8888');
+      editWorkspaceKind.assertPortIdCell(1, 'jupyter');
+      editWorkspaceKind.assertPortNumberCell(1, '8889');
+    });
+
+    // The CRD requires at least one port, but an empty list from the API must not crash the form.
+    it('disables image Save for an image loaded with no ports', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      const emptyPortsUpdate = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
+      emptyPortsUpdate.podTemplate.options.imageConfig.values[0].spec.ports = [];
+      cy.interceptApi(
+        'GET /api/:apiVersion/workspacekinds/:kind',
+        { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+        mockModArchResponse(emptyPortsUpdate),
+      ).as('getWorkspaceKindEmptyPorts');
+
+      editWorkspaceKind.visit(mockWorkspaceKind.name);
+      cy.wait('@getWorkspaceKindEmptyPorts');
+      openFirstImage();
+
+      editWorkspaceKind.findPortsTable().should('not.exist');
+      editWorkspaceKind.findAddPortButton().should('be.visible');
+      editWorkspaceKind.assertImageModalSaveDisabled(true);
     });
   });
 });
