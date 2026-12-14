@@ -5,6 +5,7 @@ import {
   V1PersistentVolumeAccessMode,
 } from '~/generated/data-contracts';
 import { WorkspacesPodVolumeMountValue } from '~/app/types';
+import { useMountPathEdit } from '~/app/hooks/useMountPathEdit';
 import { useNotebookAPI } from '~/app/hooks/useNotebookAPI';
 import { extractErrorMessage } from '~/shared/api/apiUtils';
 import {
@@ -63,7 +64,7 @@ interface UseVolumesFormStateResult {
   pvcName: string;
   setPvcName: Dispatch<SetStateAction<string>>;
   mountPath: string;
-  setMountPath: Dispatch<SetStateAction<string>>;
+  setMountPath: (path: string) => void;
   storageClassName: string;
   setStorageClassName: Dispatch<SetStateAction<string>>;
   storageSize: string;
@@ -109,8 +110,19 @@ const useVolumesFormState = ({
   const isEditMode = !!volumeToEdit;
 
   const [pvcName, setPvcName] = useState('');
-  const [mountPath, setMountPath] = useState(fixedMountPath ?? '/data/');
-  const [isMountPathEditing, setIsMountPathEditing] = useState(false);
+  const {
+    mountPath,
+    mountPathError,
+    isMountPathEditing,
+    setMountPath,
+    resetMountPath,
+    handleStartMountPathEdit,
+    handleConfirmMountPathEdit,
+    handleCancelMountPathEdit,
+  } = useMountPathEdit(
+    volumeToEdit?.mountPath ?? fixedMountPath ?? `/data/${pvcName}`,
+    mountedPaths,
+  );
   const [storageClassName, setStorageClassName] = useState('');
   const [storageSize, setStorageSize] = useState('1Gi');
   const [accessMode, setAccessMode] = useState<V1PersistentVolumeAccessMode>(
@@ -126,55 +138,30 @@ const useVolumesFormState = ({
     if (isOpen) {
       if (isEditMode) {
         setPvcName(volumeToEdit.pvcName);
-        setMountPath(volumeToEdit.mountPath);
         setReadOnly(volumeToEdit.readOnly ?? false);
       } else {
         setPvcName('');
-        setMountPath(fixedMountPath ?? '/data/');
         const firstUsable = storageClasses.find((sc) => sc.canUse);
         setStorageClassName(firstUsable?.name ?? '');
         setStorageSize('1Gi');
         setAccessMode(V1PersistentVolumeAccessMode.ReadWriteOnce);
         setReadOnly(false);
       }
-      setIsMountPathEditing(false);
+      resetMountPath();
       setIsSubmitting(false);
       setIsStorageClassOpen(false);
       setIsAccessModeOpen(false);
       setError(storageClassLoadError);
     }
-  }, [isOpen, fixedMountPath, isEditMode, volumeToEdit, storageClasses, storageClassLoadError]);
-
-  const mountPathFormatError = isMountPathEditing ? validateMountPath(mountPath) : null;
-  const mountPathUniquenessError = !mountPathFormatError
-    ? getMountPathUniquenessError(mountedPaths, mountPath)
-    : null;
-  const mountPathError = mountPathFormatError ?? mountPathUniquenessError;
-
-  const handleStartMountPathEdit = useCallback(() => {
-    setIsMountPathEditing(true);
-    setError(null);
-  }, []);
-
-  const handleConfirmMountPathEdit = useCallback(() => {
-    const err =
-      validateMountPath(mountPath) ?? getMountPathUniquenessError(mountedPaths, mountPath);
-    if (err) {
-      return;
-    }
-    setIsMountPathEditing(false);
-  }, [mountPath, mountedPaths]);
-
-  const handleCancelMountPathEdit = useCallback(() => {
-    if (isEditMode) {
-      setMountPath(volumeToEdit.mountPath);
-    } else if (pvcName) {
-      setMountPath(fixedMountPath ?? `/data/${pvcName}`);
-    } else {
-      setMountPath(fixedMountPath ?? '/data/');
-    }
-    setIsMountPathEditing(false);
-  }, [pvcName, fixedMountPath, isEditMode, volumeToEdit]);
+  }, [
+    isOpen,
+    fixedMountPath,
+    isEditMode,
+    volumeToEdit,
+    storageClasses,
+    storageClassLoadError,
+    resetMountPath,
+  ]);
 
   const handleSubmit = useCallback(async () => {
     const trimmedPath = normalizeMountPath(mountPath);
@@ -239,7 +226,12 @@ const useVolumesFormState = ({
 
   return {
     pvcName,
-    setPvcName,
+    setPvcName: (name) => {
+      setPvcName(name);
+      if (!isMountPathEditing) {
+        resetMountPath();
+      }
+    },
     mountPath,
     setMountPath,
     storageClassName,
@@ -259,7 +251,10 @@ const useVolumesFormState = ({
     error,
     setError,
     mountPathError,
-    handleStartMountPathEdit,
+    handleStartMountPathEdit: () => {
+      handleStartMountPathEdit();
+      setError(null);
+    },
     handleConfirmMountPathEdit,
     handleCancelMountPathEdit,
     handleSubmit,
