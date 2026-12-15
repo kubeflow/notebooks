@@ -20,9 +20,8 @@ CTLPTL_VERSION="0.9.6"
 
 # Check if kind command exists
 if ! command -v kind >/dev/null 2>&1; then
-  echo "ERROR: kind is not installed. Please install kind first:"
-  echo "  brew install kind  # macOS"
-  echo "  or visit: https://kind.sigs.k8s.io/docs/user/quick-start/#installation"
+  echo "ERROR: kind is not installed."
+  echo "  Run this script via 'make setup-kind', which installs the kind version pinned in developing/Makefile"
   exit 1
 fi
 

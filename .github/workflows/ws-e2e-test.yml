@@ -66,6 +66,8 @@ jobs:
       - name: Set up Kind
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
+          # NOTE: keep in sync with KIND_VERSION in testing/Makefile and developing/Makefile
+          version: v0.33.0
           config: ./testing/kind-1-35.yaml
           cluster_name: ${{ env.KIND_CLUSTER_NAME }}
 
