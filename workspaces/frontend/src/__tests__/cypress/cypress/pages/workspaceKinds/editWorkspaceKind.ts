@@ -768,6 +768,19 @@ class EditWorkspaceKind {
   }
 
   // Pod Template Section
+  assertPortDeclarationsTable(rowCount: number) {
+    cy.get('table[aria-label="Port declarations"]')
+      .should('have.length', 1)
+      .within(() => {
+        cy.get('thead > tr').should('have.length', 1);
+        cy.get('tbody > tr').should('have.length', rowCount);
+      });
+  }
+
+  findPortDeclarationField(index: number, field: 'id' | 'name' | 'protocol') {
+    return cy.get(`#port-declaration-${index}-${field}`);
+  }
+
   findPodTemplateSection() {
     return cy.contains('button', 'Pod Lifecycle & Customization');
   }

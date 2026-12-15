@@ -18,6 +18,8 @@ import { ResourceInputWrapper } from '~/shared/components/ResourceInputWrapper';
 import ThemeAwareFormGroupWrapper from '~/shared/components/ThemeAwareFormGroupWrapper';
 import { WorkspaceKindFormActivityRules } from '~/app/pages/WorkspaceKinds/Form/activityRules/WorkspaceKindFormActivityRules';
 
+import { WorkspaceKindFormPortDeclarations } from './WorkspaceKindFormPortDeclarations';
+
 // Display fallbacks mirroring the CRD defaults for unset fields.
 const DEFAULT_PROBE_INTERVAL_SECONDS = 3600;
 const DEFAULT_MIN_PROBE_INTERVAL_SECONDS = 300;
@@ -313,6 +315,10 @@ export const WorkspaceKindFormPodTemplate: React.FC<WorkspaceKindFormPodTemplate
         <WorkspaceKindFormActivityRules
           activityRules={activityRules}
           updateActivityRules={updateActivityRules}
+        />
+        <WorkspaceKindFormPortDeclarations
+          ports={podTemplate.ports ?? []}
+          onChange={(ports) => updatePodTemplate({ ...podTemplate, ports })}
         />
       </Form>
     </ExpandableSection>
