@@ -1,35 +1,37 @@
-import {
-  V1Beta1ImagePortProtocol,
-  V1Beta1WorkspaceKindPodTemplate,
-} from '~/generated/data-contracts';
+import { WorkspaceKindImageConfigValue } from '~/app/types';
+import { V1Beta1ImagePortProtocol, V1Beta1WorkspaceKindPort } from '~/generated/data-contracts';
 
-export const validatePortDeclarations = (template: V1Beta1WorkspaceKindPodTemplate): string[] => {
+export const validatePortDeclarationChange = (
+  ports: V1Beta1WorkspaceKindPort[],
+  index: number,
+  draft: V1Beta1WorkspaceKindPort | null,
+  images: WorkspaceKindImageConfigValue[],
+): string[] => {
   const errors: string[] = [];
-  const ids = new Set<string>();
-  if (!Array.isArray(template.ports) || template.ports.length === 0) {
+  const otherPorts = ports.filter((_, i) => i !== index);
+  if (draft) {
+    if (!draft.id.trim()) {
+      errors.push('ID is required.');
+    } else if (otherPorts.some((port) => port.id === draft.id)) {
+      errors.push(`ID "${draft.id}" is already declared.`);
+    }
+    if (!draft.defaultDisplayName.trim()) {
+      errors.push('Default display name is required.');
+    }
+    if (!Object.values(V1Beta1ImagePortProtocol).includes(draft.protocol)) {
+      errors.push('Select a supported protocol.');
+    }
+  } else if (!otherPorts.length) {
     errors.push('At least one port declaration is required.');
-  } else {
-    template.ports.forEach((port, index) => {
-      const label = `Port declaration ${index + 1}`;
-      if (typeof port.id !== 'string' || !port.id.trim()) {
-        errors.push(`${label}: ID is required.`);
-      } else if (ids.has(port.id)) {
-        errors.push(`${label}: ID "${port.id}" is already declared.`);
-      } else {
-        ids.add(port.id);
-      }
-      if (typeof port.defaultDisplayName !== 'string' || !port.defaultDisplayName.trim()) {
-        errors.push(`${label}: default display name is required.`);
-      }
-      if (!Object.values(V1Beta1ImagePortProtocol).includes(port.protocol)) {
-        errors.push(`${label}: select a supported protocol.`);
-      }
-    });
   }
-  for (const image of template.options.imageConfig.values) {
-    for (const port of image.spec.ports) {
-      if (!ids.has(port.id)) {
-        errors.push(`Image "${image.id}" references undeclared port "${port.id}".`);
+
+  const oldId = ports[index]?.id;
+  if (oldId && oldId !== draft?.id && !otherPorts.some((port) => port.id === oldId)) {
+    for (const image of images) {
+      if (image.ports?.some((port) => port.id === oldId)) {
+        errors.push(
+          `Image "${image.id}" still uses port "${oldId}". Update its port assignment first.`,
+        );
       }
     }
   }

@@ -11,7 +11,11 @@ import { Flex, FlexItem } from '@patternfly/react-core/dist/esm/layouts/Flex';
 import { Switch } from '@patternfly/react-core/dist/esm/components/Switch';
 import { InfoCircleIcon } from '@patternfly/react-icons/dist/esm/icons/info-circle-icon';
 import { CodeEditor, Language } from '@patternfly/react-code-editor';
-import { ActivityRuleEntry, WorkspaceKindPodTemplateData } from '~/app/types';
+import {
+  ActivityRuleEntry,
+  WorkspaceKindImageConfigValue,
+  WorkspaceKindPodTemplateData,
+} from '~/app/types';
 import { V1Beta1ActivityProbe, V1Beta1ActivityProbePodExec } from '~/generated/data-contracts';
 import { EditableRowsTable } from '~/app/pages/WorkspaceKinds/Form/EditableRowsTable';
 import { ResourceInputWrapper } from '~/shared/components/ResourceInputWrapper';
@@ -31,6 +35,7 @@ echo '{"has_activity": true}' > "$OUTPUT_JSON_PATH"
 exit 0`;
 
 interface WorkspaceKindFormPodTemplateProps {
+  images: WorkspaceKindImageConfigValue[];
   podTemplate: WorkspaceKindPodTemplateData;
   updatePodTemplate: (template: WorkspaceKindPodTemplateData) => void;
   activityRules: ActivityRuleEntry[];
@@ -38,6 +43,7 @@ interface WorkspaceKindFormPodTemplateProps {
 }
 
 export const WorkspaceKindFormPodTemplate: React.FC<WorkspaceKindFormPodTemplateProps> = ({
+  images,
   podTemplate,
   updatePodTemplate,
   activityRules,
@@ -317,6 +323,7 @@ export const WorkspaceKindFormPodTemplate: React.FC<WorkspaceKindFormPodTemplate
           updateActivityRules={updateActivityRules}
         />
         <WorkspaceKindFormPortDeclarations
+          images={images}
           ports={podTemplate.ports ?? []}
           onChange={(ports) => updatePodTemplate({ ...podTemplate, ports })}
         />

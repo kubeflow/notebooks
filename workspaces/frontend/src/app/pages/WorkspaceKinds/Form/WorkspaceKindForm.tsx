@@ -41,7 +41,6 @@ import { WorkspaceKindFileUpload } from './fileUpload/WorkspaceKindFileUpload';
 import { WorkspaceKindFormProperties } from './properties/WorkspaceKindFormProperties';
 import { WorkspaceKindFormImage } from './image/WorkspaceKindFormImage';
 import { WorkspaceKindFormPodConfig } from './podConfig/WorkspaceKindFormPodConfig';
-import { validatePortDeclarations } from './podTemplate/portDeclarationValidation';
 import { WorkspaceKindFormPodTemplate } from './podTemplate/WorkspaceKindFormPodTemplate';
 import {
   convertFormDataToUpdate,
@@ -288,30 +287,10 @@ export const WorkspaceKindForm: React.FC = () => {
           `Workspace kind '${createResult.result.data.name}' created successfully`,
         );
       } else {
-        let update: WorkspacekindsWorkspaceKindUpdate;
-        if (activeTabKey === YAML_TAB_KEY) {
-          const parsed = yaml.load(editYamlValue);
-          if (!isValidWorkspaceKindUpdate(parsed)) {
-            throw new Error(
-              'Invalid WorkspaceKind update structure: must include revision, spawner, and podTemplate',
-            );
-          }
-          update = parsed as WorkspacekindsWorkspaceKindUpdate;
-        } else {
-          update = convertFormDataToUpdate(data, lastApiObjectRef.current!);
-        }
-        const errors = validatePortDeclarations(update.podTemplate);
-        if (errors.length) {
-          notification.error(
-            'Invalid port declarations',
-            <List>
-              {errors.map((error) => (
-                <ListItem key={error}>{error}</ListItem>
-              ))}
-            </List>,
-          );
-          return;
-        }
+        const update =
+          activeTabKey === YAML_TAB_KEY
+            ? (yaml.load(editYamlValue) as WorkspacekindsWorkspaceKindUpdate)
+            : convertFormDataToUpdate(data, lastApiObjectRef.current!);
         const updateResult = await safeApiCall(() =>
           api.workspaceKinds.updateWorkspaceKind(routeParams?.kind || '', { data: update }),
         );
@@ -510,6 +489,7 @@ export const WorkspaceKindForm: React.FC = () => {
                     </StackItem>
                     <StackItem>
                       <WorkspaceKindFormPodTemplate
+                        images={data.imageConfig.values ?? []}
                         podTemplate={data.podTemplate}
                         updatePodTemplate={(podTemplate) => {
                           setData('podTemplate', podTemplate);

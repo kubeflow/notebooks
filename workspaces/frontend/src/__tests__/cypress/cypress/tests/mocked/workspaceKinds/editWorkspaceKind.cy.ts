@@ -1941,23 +1941,56 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.assertPortNumberCell(1, '9090');
     });
 
-    it('identifies images affected by a removed declaration and allows repairing it', () => {
+    for (const tab of ['Form', 'YAML']) {
+      it(`submits the applied draft from ${tab} without revalidating declarations`, () => {
+        const { mockWorkspaceKind } = setupEditWorkspaceKind();
+        const update = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
+        update.podTemplate.ports[0].defaultDisplayName = '';
+        cy.interceptApi(
+          'GET /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+          mockModArchResponse(update),
+        ).as('getWorkspaceKind');
+        interceptUpdate(mockWorkspaceKind.name, update);
+        visitEditWorkspaceKind(mockWorkspaceKind.name);
+        editWorkspaceKind.expandPropertiesSection();
+        editWorkspaceKind.typeDescription('Updated description');
+        if (tab === 'YAML') {
+          editWorkspaceKind.clickYamlTab();
+        }
+        editWorkspaceKind.clickSubmit();
+        cy.wait('@updateWorkspaceKind')
+          .its('request.body.data.podTemplate.ports')
+          .should('deep.equal', update.podTemplate.ports);
+      });
+    }
+
+    it('validates new declarations on Apply and referenced IDs on rename and removal', () => {
       const { mockWorkspaceKind } = setupEditWorkspaceKind();
       const update = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
-      interceptUpdate(mockWorkspaceKind.name, update);
+      const index = update.podTemplate.ports.length;
+      const referenceError = `Image "${update.podTemplate.options.imageConfig.values[0].id}" still uses port "http". Update its port assignment first.`;
       visitEditWorkspaceKind(mockWorkspaceKind.name);
       editWorkspaceKind.expandPodTemplateSection();
-      cy.findByRole('button', { name: 'Remove port declaration http' }).click();
-      editWorkspaceKind.clickSubmit();
-      cy.contains(
-        `Image "${update.podTemplate.options.imageConfig.values[0].id}" references undeclared port "http".`,
-      ).should('be.visible');
-      cy.get('@updateWorkspaceKind.all').should('have.length', 0);
-      cy.findByRole('button', { name: 'Edit port declaration jupyter' }).click();
-      editWorkspaceKind.findPortDeclarationField(0, 'id').clear().type('http');
+      cy.findByRole('button', { name: 'Add port declaration' }).click();
       cy.findByRole('button', { name: 'Apply port declaration' }).click();
-      editWorkspaceKind.clickSubmit();
-      cy.wait('@updateWorkspaceKind');
+      cy.contains('Default display name is required.').should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(index, 'name').type('Metrics');
+      editWorkspaceKind.findPortDeclarationField(index, 'id').type('http{enter}');
+      cy.contains('ID "http" is already declared.').should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(index, 'id').clear().type('metrics{enter}');
+      cy.findByRole('button', { name: 'Remove port declaration metrics' }).click();
+      editWorkspaceKind.assertPortDeclarationsTable(index);
+      cy.findByRole('button', { name: 'Remove port declaration http' }).click();
+      cy.contains(referenceError).should('be.visible');
+      editWorkspaceKind.assertPortDeclarationsTable(index);
+      cy.findByRole('button', { name: 'Edit port declaration http' }).click();
+      editWorkspaceKind.findPortDeclarationField(0, 'id').clear().type('web{enter}');
+      cy.contains(referenceError).should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(0, 'id').should('have.value', 'web');
+      cy.findByRole('button', { name: 'Cancel port declaration edit' }).click();
+      cy.contains(referenceError).should('not.exist');
+      cy.findByRole('button', { name: 'Edit port declaration http' }).should('be.visible');
     });
 
     it('adds, edits and removes ports, then shows the saved ports on the next visit', () => {

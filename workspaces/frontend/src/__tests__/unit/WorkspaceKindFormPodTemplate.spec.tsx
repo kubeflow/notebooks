@@ -33,6 +33,7 @@ const setup = async (activityProbe?: WorkspaceKindPodTemplateData['activityProbe
     });
     return (
       <WorkspaceKindFormPodTemplate
+        images={[]}
         podTemplate={podTemplate}
         updatePodTemplate={(next) => {
           onUpdate(next);

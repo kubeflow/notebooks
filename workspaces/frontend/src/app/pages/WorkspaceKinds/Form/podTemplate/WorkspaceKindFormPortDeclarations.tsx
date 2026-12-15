@@ -8,6 +8,7 @@ import {
   FormSelect,
   FormSelectOption,
 } from '@patternfly/react-core/dist/esm/components/FormSelect';
+import { Alert } from '@patternfly/react-core/dist/esm/components/Alert';
 import { TextInput } from '@patternfly/react-core/dist/esm/components/TextInput';
 import { Table, Thead, Tr, Th, Tbody, Td } from '@patternfly/react-table/dist/esm/components/Table';
 import { CheckIcon } from '@patternfly/react-icons/dist/esm/icons/check-icon';
@@ -16,13 +17,18 @@ import { TimesIcon } from '@patternfly/react-icons/dist/esm/icons/times-icon';
 import { TrashAltIcon } from '@patternfly/react-icons/dist/esm/icons/trash-alt-icon';
 import { V1Beta1ImagePortProtocol, V1Beta1WorkspaceKindPort } from '~/generated/data-contracts';
 
+import { WorkspaceKindImageConfigValue } from '~/app/types';
+import { validatePortDeclarationChange } from './portDeclarationValidation';
+
 interface PortDeclarationsProps {
+  images: WorkspaceKindImageConfigValue[];
   ports: V1Beta1WorkspaceKindPort[];
   onChange: (ports: V1Beta1WorkspaceKindPort[]) => void;
 }
 
 export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> = ({
   ports,
+  images,
   onChange,
 }) => {
   const [portEdit, setPortEdit] = useState<{
@@ -34,12 +40,29 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
   const isNewPort = currentPortEdit?.index === ports.length;
   const rows = currentPortEdit && isNewPort ? [...ports, currentPortEdit.draft] : ports;
 
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const cancelEdit = () => {
+    setValidationErrors([]);
+    setPortEdit(null);
+  };
+  const changePort = (index: number, draft: V1Beta1WorkspaceKindPort | null) => {
+    const errors = validatePortDeclarationChange(ports, index, draft, images);
+    if (errors.length) {
+      setValidationErrors(errors);
+      return;
+    }
+    const updated = [...ports];
+    if (draft) {
+      updated[index] = draft;
+    } else {
+      updated.splice(index, 1);
+    }
+    onChange(updated);
+    cancelEdit();
+  };
   const applyPortEdit = () => {
     if (currentPortEdit) {
-      const updated = [...ports];
-      updated[currentPortEdit.index] = currentPortEdit.draft;
-      onChange(updated);
-      setPortEdit(null);
+      changePort(currentPortEdit.index, currentPortEdit.draft);
     }
   };
   const handleKeyDown = (
@@ -54,7 +77,7 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
       return;
     }
     if (event.key === 'Escape') {
-      setPortEdit(null);
+      cancelEdit();
     }
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
       event.preventDefault();
@@ -161,7 +184,7 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
                       <Button
                         variant="plain"
                         aria-label="Cancel port declaration edit"
-                        onClick={() => setPortEdit(null)}
+                        onClick={cancelEdit}
                       >
                         <TimesIcon />
                       </Button>
@@ -171,7 +194,10 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
                       variant="plain"
                       aria-label={`Edit port declaration ${port.id}`}
                       isDisabled={!!currentPortEdit}
-                      onClick={() => setPortEdit({ index, source: ports, draft: port })}
+                      onClick={() => {
+                        setValidationErrors([]);
+                        setPortEdit({ index, source: ports, draft: port });
+                      }}
                     >
                       <PencilAltIcon />
                     </Button>
@@ -181,10 +207,7 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
                       variant="plain"
                       aria-label={`Remove port declaration ${port.id}`}
                       isDisabled={!!currentPortEdit && !editing}
-                      onClick={() => {
-                        setPortEdit(null);
-                        onChange(ports.filter((_, i) => i !== index));
-                      }}
+                      onClick={() => changePort(index, null)}
                     >
                       <TrashAltIcon />
                     </Button>
@@ -195,11 +218,21 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
           })}
         </Tbody>
       </Table>
+      {validationErrors.length > 0 && (
+        <Alert variant="danger" isInline title="Cannot apply port declaration change" role="alert">
+          <ul>
+            {validationErrors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
       <div>
         <Button
           variant="secondary"
           isDisabled={!!currentPortEdit}
-          onClick={() =>
+          onClick={() => {
+            setValidationErrors([]);
             setPortEdit({
               index: ports.length,
               source: ports,
@@ -208,8 +241,8 @@ export const WorkspaceKindFormPortDeclarations: React.FC<PortDeclarationsProps> 
                 defaultDisplayName: '',
                 protocol: V1Beta1ImagePortProtocol.ImagePortProtocolHTTP,
               },
-            })
-          }
+            });
+          }}
         >
           Add port declaration
         </Button>
