@@ -3,14 +3,16 @@ kind: Cluster
 # This is needed in order to support projected volumes with service account tokens.
 kubeadmConfigPatches:
   - |
-    apiVersion: kubeadm.k8s.io/v1beta3
+    apiVersion: kubeadm.k8s.io/v1beta4
     kind: ClusterConfiguration
     metadata:
       name: config
     apiServer:
       extraArgs:
-        "service-account-issuer": "kubernetes.default.svc"
-        "service-account-signing-key-file": "/etc/kubernetes/pki/sa.key"
+        - name: "service-account-issuer"
+          value: "kubernetes.default.svc"
+        - name: "service-account-signing-key-file"
+          value: "/etc/kubernetes/pki/sa.key"
 nodes:
 - role: control-plane
   image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
