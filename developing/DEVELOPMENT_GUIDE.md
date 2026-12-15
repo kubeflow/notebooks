@@ -73,7 +73,7 @@ Before using Tilt, ensure you have the following installed:
 
 - [Tilt](https://docs.tilt.dev/install.html) - v0.33.0 or later
 - [Docker](https://docs.docker.com/get-docker/) - for building and running containers
-- [Kubernetes cluster](https://kubernetes.io/docs/setup/) - a local cluster (e.g., [Kind](https://kind.sigs.k8s.io/))
+- [Go](https://go.dev/doc/install) - used to install pinned versions of [Kind](https://kind.sigs.k8s.io/) and other tools into `developing/bin`
 - [kubectl](https://kubernetes.io/docs/tasks/tools/) - configured to connect to your cluster
 
 ### Tilt - System Requirements
@@ -329,7 +329,7 @@ What this does:
 If you want to completely remove the Kind cluster, you can do so with:
 
 ```bash
-kind delete cluster --name tilt
+./bin/kind delete cluster --name tilt
 ```
 
 If you used `ENABLE_REGISTRY=true`, also remove the local registry container:
@@ -382,7 +382,8 @@ npm run build:prod
 > Try deleting the Kind cluster and starting fresh:
 > 
 > ```bash
-> kind delete cluster --name tilt
+> # (from the root of the repository)
+> ./developing/bin/kind delete cluster --name tilt
 > ```
 
 ## Developing Locally

@@ -9,9 +9,14 @@ $(LOCALBIN):
 
 # Tool Binaries
 KUSTOMIZE ?= $(LOCALBIN)/kustomize
+KIND ?= $(LOCALBIN)/kind
 
 # Tool Versions
 KUSTOMIZE_VERSION ?= v5.5.0
+# NOTE: keep in sync with KIND_VERSION in testing/Makefile
+#       and the kind-action `version` in .github/workflows
+#       (kindest/node v1.37 requires kind v0.32.0 or newer)
+KIND_VERSION ?= v0.33.0
 
 # Options passed to the setup scripts and the Tiltfile.
 # They can be persisted in an optional, gitignored config file (see tilt-config.mk.example).
@@ -48,7 +53,7 @@ check-tilt:
 
 # Ensure kind cluster exists and context is set before running tilt
 .PHONY: setup-kind
-setup-kind:
+setup-kind: kind
 	@echo "Setting up Kind cluster..."
 	@if [ -n "$$KIND_EXPERIMENTAL_PROVIDER" ]; then \
 		echo "Using KIND_EXPERIMENTAL_PROVIDER=$$KIND_EXPERIMENTAL_PROVIDER"; \
@@ -86,10 +91,11 @@ setup-fake-gpu-operator:
 	@export PATH="$(LOCALBIN):$$PATH" && ./scripts/setup-fake-gpu-operator.sh
 
 # Run tilt up with kind cluster, cert-manager, and Istio setup
+# NOTE: We explicitly export $PATH here so that tilt finds the `kind` binary from the local `bin/` directory
 .PHONY: tilt-up
 tilt-up: kustomize check-tilt setup-kind setup-istio setup-prometheus setup-metrics-server setup-fake-gpu-operator
 	@echo "Starting Tilt..."
-	@tilt up
+	@export PATH="$(LOCALBIN):$$PATH" && tilt up
 
 # Stop Tilt
 .PHONY: tilt-down
@@ -102,6 +108,12 @@ tilt-down: check-tilt kustomize
 kustomize: $(KUSTOMIZE)
 $(KUSTOMIZE): $(LOCALBIN)
 	$(call go-install-tool,$(KUSTOMIZE),sigs.k8s.io/kustomize/kustomize/v5,$(KUSTOMIZE_VERSION))
+
+# Install kind
+.PHONY: kind
+kind: $(KIND)
+$(KIND): $(LOCALBIN)
+	$(call go-install-tool,$(KIND),sigs.k8s.io/kind,$(KIND_VERSION))
 
 # go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
 # $1 - target path with name of binary
