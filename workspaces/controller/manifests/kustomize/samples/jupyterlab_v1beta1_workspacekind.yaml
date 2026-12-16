@@ -748,6 +748,8 @@ spec:
                   cpu: 4000m
                   memory: 16Gi
                 limits:
+                  cpu: 4000m
+                  memory: 16Gi
                   nvidia.com/gpu: 1
               tolerations:
                 - key: "nvidia.com/gpu"
