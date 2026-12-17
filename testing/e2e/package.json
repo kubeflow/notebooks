@@ -14,7 +14,7 @@
   },
   "engines": {
     "npm": "^11.10.0",
-    "node": "^24"
+    "node": "^26"
   },
   "dependencies": {
     "@kubernetes/client-node": "^1.0.0",
@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "cypress": "^15.21.2",
     "eslint": "^10.16.0",
     "eslint-plugin-cypress": "^7.2.1",

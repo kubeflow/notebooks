@@ -36,7 +36,7 @@ CYPRESS_BASE_URL=https://localhost:8443/workspaces E2E_ALLOWED_CONTEXTS=kind-til
   bash testing/scripts/run-e2e.sh            # or: ... run-e2e.sh open
 ```
 
-Requires Node 24 (npm 11.10+). Tests run in the Electron browser bundled with Cypress, so no
+Requires Node 26 (npm 11.10+). Tests run in the Electron browser bundled with Cypress, so no
 local Chrome is needed and the browser version is pinned by `package-lock.json`.
 `run-e2e.sh [run|open] [cypress args…]` installs
 dependencies and, unless `CYPRESS_BASE_URL` is set, port-forwards the kind ingress
