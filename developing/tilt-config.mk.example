@@ -30,6 +30,9 @@
 # Enable a local registry via ctlptl for faster rebuilds
 #ENABLE_REGISTRY ?= true
 
+# Host port of the local registry (default: 5001), change it if the port is already in use
+#REGISTRY_PORT ?= 5001
+
 # Simulate GPUs via the fake-gpu-operator
 #ENABLE_FAKE_GPU ?= true
 
