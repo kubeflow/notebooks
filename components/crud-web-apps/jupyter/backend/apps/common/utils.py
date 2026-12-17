@@ -142,7 +142,7 @@ def notebook_dict_from_k8s_obj(notebook):
         "cpu": cntr["resources"]["requests"]["cpu"],
         "gpus": process_gpus(cntr),
         "memory": cntr["resources"]["requests"]["memory"],
-        "volumes": [v["name"] for v in cntr["volumeMounts"]],
+        "volumes": [v["name"] for v in (cntr.get("volumeMounts") or [])],
         "status": status.process_status(notebook),
         "metadata": notebook["metadata"],
     }
