@@ -12,10 +12,16 @@ jest.mock('~/app/components/HiddenIconWithPopover', () => ({
   HiddenIconWithPopover: ({
     type,
     popoverId,
+    message,
   }: {
     type: 'restricted' | 'hidden';
     popoverId: string;
-  }) => <div data-testid={`${type}-icon-${popoverId}`}>{type} Icon</div>,
+    message?: string;
+  }) => (
+    <div data-testid={`${type}-icon-${popoverId}`} data-message={message}>
+      {type} Icon
+    </div>
+  ),
 }));
 
 jest.mock('~/app/components/RedirectIconWithPopover', () => ({
@@ -320,6 +326,56 @@ describe('WorkspaceFormOptionCard', () => {
       expect(
         screen.queryByTestId('restricted-icon-restricted-allowed-option'),
       ).not.toBeInTheDocument();
+    });
+
+    it('should use the default hidden message when a hidden option is not denied', () => {
+      const workspaceKind = buildMockWorkspaceKind();
+      const hiddenOption: OptionsImageConfigValue = {
+        ...workspaceKind.podTemplate.options.imageConfig.values![0],
+        id: 'hidden-option',
+        hidden: true,
+        redirect: undefined,
+        restrictions: { deny: false },
+      };
+
+      render(
+        <WorkspaceFormOptionCard
+          {...defaultProps}
+          option={hiddenOption}
+          allOptions={[hiddenOption]}
+        />,
+      );
+
+      expect(screen.getByTestId('hidden-icon-hidden-hidden-option')).not.toHaveAttribute(
+        'data-message',
+      );
+    });
+
+    it('should not suggest a hidden option can still be used when it is also denied', () => {
+      const workspaceKind = buildMockWorkspaceKind();
+      const hiddenDeniedOption: OptionsImageConfigValue = {
+        ...workspaceKind.podTemplate.options.imageConfig.values![0],
+        id: 'hidden-denied-option',
+        hidden: true,
+        redirect: undefined,
+        restrictions: { deny: true, denyMessage: { text: 'Forbidden' } },
+      };
+
+      render(
+        <WorkspaceFormOptionCard
+          {...defaultProps}
+          option={hiddenDeniedOption}
+          allOptions={[hiddenDeniedOption]}
+        />,
+      );
+
+      expect(
+        screen.getByTestId('restricted-icon-restricted-hidden-denied-option'),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('hidden-icon-hidden-hidden-denied-option')).toHaveAttribute(
+        'data-message',
+        'Your administrator has hidden this option.',
+      );
     });
   });
 

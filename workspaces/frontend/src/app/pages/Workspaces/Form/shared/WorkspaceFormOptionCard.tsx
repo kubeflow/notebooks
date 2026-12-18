@@ -142,6 +142,8 @@ export const WorkspaceFormOptionCard = <T extends OptionValue>({
               pinnedPopoverId={pinnedPopoverId}
               onActiveChange={onActivePopoverChange}
               onPinnedChange={onPinnedPopoverChange}
+              // a denied option can not be used, so don't suggest that it still can be
+              message={isDenied ? 'Your administrator has hidden this option.' : undefined}
             />
           </FlexItem>
         )}
