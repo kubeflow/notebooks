@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Popover } from '@patternfly/react-core/dist/esm/components/Popover';
 import { Divider } from '@patternfly/react-core/dist/esm/components/Divider';
 import { Icon } from '@patternfly/react-core/dist/esm/components/Icon';
@@ -106,6 +106,8 @@ export const RedirectIconWithPopover: React.FC<RedirectIconWithPopoverProps> = (
       hideTimeoutRef.current = null;
     }
   }, []);
+
+  useEffect(() => clearHideTimeout, [clearHideTimeout]);
 
   const handleClick = useCallback(
     (e?: React.MouseEvent) => {

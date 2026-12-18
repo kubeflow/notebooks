@@ -1,4 +1,4 @@
-import React, { FC, useRef, useCallback } from 'react';
+import React, { FC, useCallback, useEffect, useRef } from 'react';
 import { Popover } from '@patternfly/react-core/dist/esm/components/Popover';
 import { Icon } from '@patternfly/react-core/dist/esm/components/Icon';
 import { ExclamationTriangleIcon } from '@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon';
@@ -60,6 +60,8 @@ export const SummaryRedirectIcon: FC<SummaryRedirectIconProps> = ({
       hideTimeoutRef.current = null;
     }
   }, []);
+
+  useEffect(() => clearHideTimeout, [clearHideTimeout]);
 
   const popoverContentInner = buildRedirectPopoverContent({
     displayName,
