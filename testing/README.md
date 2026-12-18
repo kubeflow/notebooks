@@ -122,7 +122,7 @@ which runs the same `make` stages and uploads videos and screenshots of failures
 
 ## Changing the test environment
 
-- **Version bumps** (kind node image, Istio, cert-manager): the same tools are also
+- **Version bumps** (kind, kind node image, Istio, cert-manager): the same tools are also
   set up by `developing/` (Tilt) and the controller's Go e2e utilities, so check
   those too and keep the versions in sync (see the `NOTE:` in
   `scripts/setup-cert-manager.sh`).

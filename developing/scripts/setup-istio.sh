@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVELOPING_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 LOCALBIN="${DEVELOPING_DIR}/bin"
 
-ISTIO_VERSION="1.29.1"
+ISTIO_VERSION="1.32.1"
 ISTIO_URL="https://istio.io/downloadIstio"
 
 if [[ ! -d "${LOCALBIN}" ]]; then

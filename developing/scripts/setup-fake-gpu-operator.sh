@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVELOPING_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 LOCALBIN="${DEVELOPING_DIR}/bin"
 
-HELM_VERSION="v4.3.2"
+HELM_VERSION="v4.3.3"
 
 FGO_CHART="oci://ghcr.io/run-ai/fake-gpu-operator/fake-gpu-operator"
 FGO_VERSION="0.2.1"

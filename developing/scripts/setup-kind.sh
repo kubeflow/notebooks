@@ -7,7 +7,7 @@ set -euo pipefail
 CLUSTER_NAME="tilt"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVELOPING_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-KIND_CONFIG="${DEVELOPING_DIR}/kind-1-35.yaml"
+KIND_CONFIG="${DEVELOPING_DIR}/kind-1-37.yaml"
 LOCALBIN="${DEVELOPING_DIR}/bin"
 
 # Opt-in local container registry
@@ -15,14 +15,13 @@ ENABLE_REGISTRY="${ENABLE_REGISTRY:-false}"
 REGISTRY_NAME="kubeflow-registry"
 # NOTE: fully-qualified image name is required for Podman short-name resolution
 # NOTE: changing the image makes ctlptl recreate the registry, dropping its cached layers
-REGISTRY_IMAGE="docker.io/library/registry:2.8.3"
+REGISTRY_IMAGE="docker.io/library/registry:3.1.4"
 CTLPTL_VERSION="0.9.6"
 
 # Check if kind command exists
 if ! command -v kind >/dev/null 2>&1; then
-  echo "ERROR: kind is not installed. Please install kind first:"
-  echo "  brew install kind  # macOS"
-  echo "  or visit: https://kind.sigs.k8s.io/docs/user/quick-start/#installation"
+  echo "ERROR: kind is not installed."
+  echo "  Run this script via 'make setup-kind', which installs the kind version pinned in developing/Makefile"
   exit 1
 fi
 

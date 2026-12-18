@@ -122,8 +122,7 @@ func (p *ResourcePolicy) AttributesFor(u user.Info) authorizer.Attributes {
 }
 
 // ResourcePolicyVerb are the verbs available for resource policies.
-// Corresponds to the verbs of a SubjectAccessReview:
-// https://github.com/kubernetes/kubernetes/blob/v1.35.0/pkg/apis/authorization/types.go#L78-L79
+// Corresponds to the verbs of a SubjectAccessReview (ResourceAttributes.Verb in k8s.io/api/authorization/v1).
 type ResourcePolicyVerb string
 
 const (
