@@ -2645,6 +2645,69 @@ var _ = Describe("Workspace Controller", func() {
 			Expect(message).To(Equal(stateMsgRunning))
 			Expect(result).To(Equal(ctrl.Result{}))
 		})
+
+		waitingContainer := func(name, reason, message string) corev1.ContainerStatus {
+			return corev1.ContainerStatus{
+				Name: name,
+				State: corev1.ContainerState{
+					Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message},
+				},
+			}
+		}
+
+		DescribeTable("reports waiting container failures",
+			func(initContainers, containers []corev1.ContainerStatus, wantMessage string) {
+				reconciler.Client = k8sClient
+				pod.Namespace = namespaceName
+				pod.UID = "workspace-state-container-failure"
+				pod.Status.Phase = corev1.PodPending
+				pod.Status.InitContainerStatuses = initContainers
+				pod.Status.ContainerStatuses = containers
+
+				state, message, result, err := reconciler.generateWorkspaceState(
+					ctx, logr.Discard(), false, statefulSet, pod,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(state).To(Equal(kubefloworgv1beta1.WorkspaceStateError))
+				Expect(message).To(Equal(wantMessage))
+				Expect(result).To(Equal(ctrl.Result{}))
+			},
+			Entry("in an init container",
+				[]corev1.ContainerStatus{waitingContainer("setup", "ImagePullBackOff", "setup image unavailable")},
+				[]corev1.ContainerStatus{waitingContainer("main", "PodInitializing", "")},
+				"Workspace Container is not running (ImagePullBackOff): setup: setup image unavailable",
+			),
+			Entry("in a sidecar",
+				nil,
+				[]corev1.ContainerStatus{
+					{Name: "main"},
+					waitingContainer("proxy", "CrashLoopBackOff", "proxy exited"),
+				},
+				"Workspace Container is not running (CrashLoopBackOff): proxy: proxy exited",
+			),
+			Entry("prioritizes all image pull failures over crash loops",
+				[]corev1.ContainerStatus{
+					waitingContainer("setup", "CrashLoopBackOff", "setup exited"),
+					waitingContainer("helper", "ImagePullBackOff", "helper image unavailable"),
+				},
+				[]corev1.ContainerStatus{
+					waitingContainer("main", "ImagePullBackOff", "main image unavailable"),
+					waitingContainer("proxy", "CrashLoopBackOff", "proxy exited"),
+				},
+				"Workspace Container is not running (ImagePullBackOff): helper: helper image unavailable, main: main image unavailable",
+			),
+			Entry("aggregates crash loops across init and regular containers",
+				[]corev1.ContainerStatus{waitingContainer("setup", "CrashLoopBackOff", "setup exited")},
+				[]corev1.ContainerStatus{waitingContainer("main", "CrashLoopBackOff", "main exited")},
+				"Workspace Container is not running (CrashLoopBackOff): setup: setup exited, main: main exited",
+			),
+			Entry("identifies the container when the waiting message is empty",
+				nil,
+				[]corev1.ContainerStatus{waitingContainer("proxy", "ImagePullBackOff", "")},
+				"Workspace Container is not running (ImagePullBackOff): proxy",
+			),
+		)
 	})
 
 	Context("When generating a StatefulSet with per-podConfig metadata", func() {

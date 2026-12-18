@@ -2076,31 +2076,9 @@ func (r *WorkspaceReconciler) generateWorkspaceState(ctx context.Context, log lo
 		return state, stateMessage, ctrl.Result{}, nil
 	}
 
-	// get container status
-	// https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#container-states
-	var containerStatus corev1.ContainerStatus
-	for _, container := range pod.Status.ContainerStatuses {
-		if container.Name == workspacePodTemplateContainerName {
-			containerStatus = container
-			break
-		}
-	}
-
-	// get the container state
-	containerState := containerStatus.State
-
-	// STATUS: Error (container state)
-	if containerState.Waiting != nil {
-		if containerState.Waiting.Reason == "CrashLoopBackOff" {
-			state = kubefloworgv1beta1.WorkspaceStateError
-			stateMessage = fmt.Sprintf(stateMsgErrorContainerCrashLoopBackOff, containerState.Waiting.Message)
-			return state, stateMessage, ctrl.Result{}, nil
-		}
-		if containerState.Waiting.Reason == "ImagePullBackOff" {
-			state = kubefloworgv1beta1.WorkspaceStateError
-			stateMessage = fmt.Sprintf(stateMsgErrorContainerImagePullBackOff, containerState.Waiting.Message)
-			return state, stateMessage, ctrl.Result{}, nil
-		}
+	// STATUS: Error (container state). An init container or sidecar can also block readiness.
+	if message := workspaceContainerFailureMessage(pod); message != "" {
+		return kubefloworgv1beta1.WorkspaceStateError, message, ctrl.Result{}, nil
 	}
 
 	// there might be Pod events (e.g. for missing volumes)
@@ -2143,4 +2121,34 @@ func (r *WorkspaceReconciler) generateWorkspaceState(ctx context.Context, log lo
 	// STATUS: Unknown
 	// NOTE: we continue to requeue all workspaces in Unknown state to avoid race conditions that get us stuck in Unknown
 	return state, stateMessage, ctrl.Result{RequeueAfter: 5 * time.Minute}, nil
+}
+
+func workspaceContainerFailureMessage(pod *corev1.Pod) string {
+	var imagePullFailures, crashLoops []string
+	for _, statuses := range [][]corev1.ContainerStatus{pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses} {
+		for _, container := range statuses {
+			waiting := container.State.Waiting
+			if waiting == nil {
+				continue
+			}
+
+			detail := container.Name
+			if waiting.Message != "" {
+				detail += ": " + waiting.Message
+			}
+			switch waiting.Reason {
+			case "ImagePullBackOff":
+				imagePullFailures = append(imagePullFailures, detail)
+			case "CrashLoopBackOff":
+				crashLoops = append(crashLoops, detail)
+			}
+		}
+	}
+	if len(imagePullFailures) > 0 {
+		return fmt.Sprintf(stateMsgErrorContainerImagePullBackOff, strings.Join(imagePullFailures, ", "))
+	}
+	if len(crashLoops) > 0 {
+		return fmt.Sprintf(stateMsgErrorContainerCrashLoopBackOff, strings.Join(crashLoops, ", "))
+	}
+	return ""
 }
