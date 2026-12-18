@@ -93,7 +93,7 @@ describe('HiddenIconWithPopover', () => {
       render(<HiddenIconWithPopover {...defaultProps} activePopoverId={defaultProps.popoverId} />);
     });
 
-    expect(screen.getByText('Restricted')).toBeInTheDocument();
+    expect(screen.getByText('Restricted Option')).toBeInTheDocument();
     expect(screen.getByText('This option is restricted for your role.')).toBeInTheDocument();
   });
 
