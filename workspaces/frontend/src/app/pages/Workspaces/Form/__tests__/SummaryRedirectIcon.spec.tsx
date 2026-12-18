@@ -233,6 +233,22 @@ describe('SummaryRedirectIcon', () => {
 
       expect(mockSetActivePopoverId).toHaveBeenCalledWith('redirect-summary-1-test');
     });
+
+    it('should not hide popover after the icon unmounts', async () => {
+      const user = userEvent.setup({ delay: null });
+
+      const { unmount } = render(<SummaryRedirectIcon {...defaultProps} />);
+
+      const button = screen.getByRole('button', { name: /view redirect information/i });
+
+      await user.hover(button);
+      await user.unhover(button);
+      unmount();
+
+      jest.advanceTimersByTime(1000);
+
+      expect(mockSetActivePopoverId).not.toHaveBeenCalledWith(null);
+    });
   });
 
   describe('Internal state management', () => {
