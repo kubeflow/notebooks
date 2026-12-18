@@ -1,7 +1,8 @@
-import { WorkspaceFormData, WorkspaceFormMode } from '~/app/types';
+import { NewPvcDraft, WorkspaceFormData, WorkspaceFormMode } from '~/app/types';
 import {
   ApiWorkspaceCreateEnvelope,
   ApiWorkspaceEnvelope,
+  V1PersistentVolumeAccessMode,
   WorkspacekindsWorkspaceKindListItem,
 } from '~/generated/data-contracts';
 import { NotebookApis } from '~/shared/api/notebookApi';
@@ -23,6 +24,31 @@ export function isValidWorkspaceFormData(
 ): data is ValidatedWorkspaceFormData {
   return data.kind !== undefined && data.imageConfig !== undefined && data.podConfig !== undefined;
 }
+
+// Creates the PVC first, and deletes it again if the workspace cannot be created.
+const createWithNewVolume = async <T>(
+  api: NotebookApis,
+  namespace: string,
+  pvcName: string,
+  newPvc: NewPvcDraft,
+  createWorkspace: () => Promise<T>,
+): Promise<T> => {
+  await api.pvc.createPvc(namespace, {
+    data: {
+      name: pvcName,
+      storageClassName: newPvc.storageClassName,
+      requests: { storage: newPvc.storageSize },
+      accessModes: [V1PersistentVolumeAccessMode.ReadWriteOnce],
+    },
+  });
+  try {
+    return await createWorkspace();
+  } catch (err) {
+    // A failed cleanup must not hide the reason the workspace was rejected.
+    await api.pvc.deletePvc(namespace, pvcName).catch(() => undefined);
+    throw err;
+  }
+};
 
 export const submitFormData = (args: {
   mode: WorkspaceFormMode;
@@ -49,15 +75,20 @@ export const submitFormData = (args: {
   };
 
   if (mode === 'create') {
-    return api.workspaces.createWorkspace(namespace, {
-      data: buildWorkspaceCreatePayload({
-        name: data.properties.name,
-        displayName: data.properties.displayName || undefined,
-        kind: data.kind.name,
-        paused: false,
-        podTemplate,
-      }),
-    });
+    const createWorkspace = () =>
+      api.workspaces.createWorkspace(namespace, {
+        data: buildWorkspaceCreatePayload({
+          name: data.properties.name,
+          displayName: data.properties.displayName || undefined,
+          kind: data.kind.name,
+          paused: false,
+          podTemplate,
+        }),
+      });
+    const { homeVolume } = data.properties;
+    return homeVolume?.newPvc
+      ? createWithNewVolume(api, namespace, homeVolume.pvcName, homeVolume.newPvc, createWorkspace)
+      : createWorkspace();
   }
 
   // The form displays the resource name as a fallback. Do not persist that
