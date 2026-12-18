@@ -15,7 +15,7 @@ import {
 
 // DNS-1123 subdomain regex - lowercase alphanumeric, hyphens, dots
 // Must start and end with alphanumeric, max 253 chars
-const PVC_NAME_REGEX = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
+export const PVC_NAME_REGEX = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
 
 const validateForm = (
   pvcName: string,

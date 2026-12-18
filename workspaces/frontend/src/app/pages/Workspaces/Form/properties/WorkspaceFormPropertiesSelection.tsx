@@ -17,6 +17,7 @@ import {
   WorkspacesPodVolumeMountValue,
 } from '~/app/types';
 import ThemeAwareFormGroupWrapper from '~/shared/components/ThemeAwareFormGroupWrapper';
+import { NewHomeVolumeFields } from './volumes/NewHomeVolumeFields';
 import { WorkspaceFormPropertiesSecrets } from './WorkspaceFormPropertiesSecrets';
 
 interface WorkspaceFormPropertiesSelectionProps {
@@ -218,15 +219,25 @@ const WorkspaceFormPropertiesSelection: React.FunctionComponent<
               <div>The home volume persists your workspace home directory.</div>
             </div>
             <FormGroup fieldId="home-volume-table" className="workspace-form__form-group--spaced">
-              <WorkspaceFormPropertiesVolumes
-                volumes={homeVolumeArray}
-                setVolumes={handleSetHomeVolume}
-                namespace={namespace}
-                isHomeVolume
-                fixedMountPath={homeVolumeMountPath}
-                excludedPvcNames={dataPvcNames}
-                currentWorkspaceName={workspaceName}
-              />
+              {homeVolumeArray[0]?.newPvc ? (
+                <NewHomeVolumeFields
+                  namespace={namespace}
+                  volume={homeVolumeArray[0]}
+                  usedPvcNames={dataPvcNames}
+                  onChange={(volume) => handleSetHomeVolume([volume])}
+                  onRemove={() => handleSetHomeVolume([])}
+                />
+              ) : (
+                <WorkspaceFormPropertiesVolumes
+                  volumes={homeVolumeArray}
+                  setVolumes={handleSetHomeVolume}
+                  namespace={namespace}
+                  isHomeVolume
+                  fixedMountPath={homeVolumeMountPath}
+                  excludedPvcNames={dataPvcNames}
+                  currentWorkspaceName={workspaceName}
+                />
+              )}
             </FormGroup>
             {!selectedProperties.homeVolume && (
               <HelperText>

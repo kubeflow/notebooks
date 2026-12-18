@@ -35,7 +35,17 @@ export type WorkspaceFormMode = 'create' | 'update';
 type WithAttached<T> = T & { isAttached?: boolean };
 
 export type WorkspacesPodSecretMountValue = WithAttached<WorkspacesPodSecretMount>;
-export type WorkspacesPodVolumeMountValue = WithAttached<WorkspacesPodVolumeMount>;
+
+/** A volume that does not exist yet. Its PVC is created when the workspace is submitted. */
+export interface NewPvcDraft {
+  storageClassName: string;
+  storageSize: string;
+  isNameCustom: boolean;
+}
+
+export type WorkspacesPodVolumeMountValue = WithAttached<WorkspacesPodVolumeMount> & {
+  newPvc?: NewPvcDraft;
+};
 
 export interface WorkspaceFormProperties {
   displayName: string;
