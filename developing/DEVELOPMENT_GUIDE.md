@@ -4,15 +4,15 @@ Thanks for your interest in developing Kubeflow Notebooks v2!
 
 This document provides instructions to help you set up your development environment and get started with contributing to the project.
 
-Please refer to the [`CONTRIBUTING.md`](CONTRIBUTING.md) for general guidelines on contributing to the project.
+Please refer to the [`CONTRIBUTING.md`](../CONTRIBUTING.md) for general guidelines on contributing to the project.
 
 ## Project Structure
 
 Kubeflow Notebooks v2 is organized into several key components:
 
-- [`workspaces/controller`](workspaces/controller): A Kubernetes controller and webook written in Go.
-- [`workspaces/backend`](workspaces/backend): A backend API server written in Go _(note: also uses controller-runtime)_
-- [`workspaces/frontend`](workspaces/frontend): A React-based frontend application.
+- [`workspaces/controller`](../workspaces/controller): A Kubernetes controller and webook written in Go.
+- [`workspaces/backend`](../workspaces/backend): A backend API server written in Go _(note: also uses controller-runtime)_
+- [`workspaces/frontend`](../workspaces/frontend): A React-based frontend application.
 
 ## Development Workflow
 
@@ -48,7 +48,7 @@ Kubeflow Notebooks v2 is organized into several key components:
 
 ### STEP 4 - Submit a pull request
 
-- Follow the [contributing guidelines](CONTRIBUTING.md)
+- Follow the [contributing guidelines](../CONTRIBUTING.md)
 - Remember to raise your PR against the `notebooks-v2` branch
 - Ensure your PR includes:
   - A clear description of the changes
@@ -73,7 +73,7 @@ Before using Tilt, ensure you have the following installed:
 
 - [Tilt](https://docs.tilt.dev/install.html) - v0.33.0 or later
 - [Docker](https://docs.docker.com/get-docker/) - for building and running containers
-- [Kubernetes cluster](https://kubernetes.io/docs/setup/) - a local cluster (e.g., [Kind](https://kind.sigs.k8s.io/))
+- [Go](https://go.dev/doc/install) - used to install pinned versions of [Kind](https://kind.sigs.k8s.io/) and other tools into `developing/bin`
 - [kubectl](https://kubernetes.io/docs/tasks/tools/) - configured to connect to your cluster
 
 ### Tilt - System Requirements
@@ -89,7 +89,7 @@ The Tilt development environment runs a 2-node Kind cluster with Istio, cert-man
 > [!NOTE]
 >
 > The frontend webpack dev server is the heaviest component, requesting 3 GiB of memory.
-> If resources are tight, you can run without it using `ENABLE_FRONTEND=false make tilt-up`,
+> If resources are tight, you can run without it using `ENABLE_FRONTEND=false ENABLE_DASHBOARD=false make tilt-up`,
 > which reduces memory requirements by roughly 3 GiB.
 
 ### Tilt - Quick Start
@@ -116,6 +116,12 @@ ENABLE_PROMETHEUS=true make tilt-up
 
 # OPTION 3: run with metrics-server enabled (kubectl top verification)
 ENABLE_METRICS_SERVER=true make tilt-up
+
+# OPTION 4: run with a local image registry enabled (faster incremental rebuilds)
+ENABLE_REGISTRY=true make tilt-up
+
+# OPTION 5: run with simulated GPUs enabled (schedule GPU workspaces without hardware)
+ENABLE_FAKE_GPU=true make tilt-up
 ```
 
 What this does:
@@ -144,12 +150,31 @@ What this does:
 > To run Tilt without the frontend (useful for backend/controller-only development):
 >
 > ```bash
-> ENABLE_FRONTEND=false make tilt-up
+> ENABLE_FRONTEND=false ENABLE_DASHBOARD=false make tilt-up
 > ```
 
 > [!TIP]
 >
 > `ENABLE_METRICS_SERVER=true` installs [metrics-server](https://github.com/kubernetes-sigs/metrics-server), registering the `metrics.k8s.io` API so `kubectl top nodes` / `kubectl top pods` work against the cluster.
+
+> [!TIP]
+>
+> `ENABLE_REGISTRY=true` creates the Kind cluster via [ctlptl](https://github.com/tilt-dev/ctlptl) with a local container registry, so Tilt pushes images to it instead of loading them into the Kind nodes, speeding up incremental rebuilds. A pinned `ctlptl` is installed into `developing/bin` automatically (via `go install`).
+>
+> The `kubeflow-registry` container (and its cached image layers) outlives the cluster, so it is reused if the cluster is deleted or recreated. Enabling it on an existing `tilt` cluster that was created without the registry recreates the cluster. Disabling it afterwards does not remove the registry wiring, so Tilt keeps pushing to the registry until the cluster is recreated.
+>
+> `ctlptl` sends anonymized usage statistics by default; opt out with `./bin/ctlptl-* analytics opt out`.
+
+> [!TIP]
+>
+> To persist these options instead of typing them on every invocation, copy [`tilt-config.mk.example`](./tilt-config.mk.example) to `tilt-config.mk` (gitignored) and uncomment the options you need:
+>
+> ```bash
+> cp tilt-config.mk.example tilt-config.mk
+> ```
+>
+> Options set on the command line (`make tilt-up VAR=x`) or in the environment (`VAR=x make tilt-up`) still take precedence over `tilt-config.mk`, as long as it uses `?=` assignments like the example.
+> Run `make show-config` to print the effective value of each option and where it came from.
 
 Wait until all resources show green/healthy status. 
 The frontend may take a couple of minutes on first start as webpack compiles the bundle.
@@ -240,6 +265,49 @@ Example log entry:
 }
 ```
 
+### Tilt - Simulating GPUs
+
+The sample WorkspaceKinds ship a `big_gpu` podConfig that requests `nvidia.com/gpu: 1`, but the local Kind cluster advertises no GPU capacity, so GPU workspaces stay `Pending` forever. Setting `ENABLE_FAKE_GPU=true` installs the [fake-gpu-operator](https://github.com/run-ai/fake-gpu-operator) (FGO), which simulates GPUs at the Kubernetes API level — no driver and no hardware:
+
+```bash
+cd developing
+ENABLE_FAKE_GPU=true make tilt-up
+```
+
+This labels the worker node, installs FGO (via Helm) into the `gpu-operator` namespace, and makes the worker advertise 8 simulated GPUs (FGO's built-in DGX A100 profile), so several GPU workspaces can run at once. A pinned `helm` is downloaded into `developing/bin/` automatically, so no separate installation is needed.
+
+The GPU workspace options are already defined on the sample WorkspaceKinds, which Tilt does not apply automatically. Apply them, then create a GPU workspace (`spec.podTemplate.options.podConfig: big_gpu`) via the UI spawner or `kubectl`:
+
+```bash
+# (from the root of the repository)
+kubectl apply -k workspaces/controller/manifests/kustomize/samples
+```
+
+Verify:
+
+```bash
+# 1. The worker advertises GPU capacity
+kubectl get nodes -o custom-columns=NAME:.metadata.name,GPU:'.status.capacity.nvidia\.com/gpu'
+
+# 2. FGO's pods are running
+kubectl get pods --namespace gpu-operator
+
+# 3. A GPU workspace pod schedules (not Pending) and sees a fake GPU
+kubectl exec --namespace <namespace> <workspace-pod> --container main -- nvidia-smi
+```
+
+> [!NOTE]
+>
+> FGO is for scheduling only. It provides the `nvidia.com/gpu` resource and a fake `nvidia-smi`, but there is no real device and no NVML/CUDA inside the pod, so frameworks see no GPU (e.g. `torch.cuda.is_available()` returns `False`).
+>
+> The `nvidia-smi` output is synthetic as well: by default, a running pod reports 100% utilization and all GPU memory in use, even when idle. To simulate a different load, set the `run.ai/simulated-gpu-utilization` pod annotation (e.g. `"10-30"` for 10–30%), for example via `spec.podMetadata.annotations` of the `big_gpu` podConfig in the WorkspaceKind.
+>
+> Do not co-install FGO alongside a real NVIDIA GPU operator or device plugin.
+
+Teardown:
+
+If you want to not use the fake gpu operator at some point we recommend you to re-setup your tilt development setup.
+
 ### Tilt - Clean Up
 
 When you are done developing with Tilt, you can stop it and clean up the resources.
@@ -261,7 +329,13 @@ What this does:
 If you want to completely remove the Kind cluster, you can do so with:
 
 ```bash
-kind delete cluster --name tilt
+./bin/kind delete cluster --name tilt
+```
+
+If you used `ENABLE_REGISTRY=true`, also remove the local registry container:
+
+```bash
+docker rm -f kubeflow-registry  # or: podman rm -f kubeflow-registry
 ```
 
 ## Tilt - Troubleshooting
@@ -308,7 +382,8 @@ npm run build:prod
 > Try deleting the Kind cluster and starting fresh:
 > 
 > ```bash
-> kind delete cluster --name tilt
+> # (from the root of the repository)
+> ./developing/bin/kind delete cluster --name tilt
 > ```
 
 ## Developing Locally
@@ -325,7 +400,7 @@ If you prefer to develop without Tilt, you can set up your environment to build 
 Before developing locally, ensure you have the following installed:
 
 - [Go](https://golang.org/doc/install) - v1.21.0 or later (for controller and backend)
-- [Node.js](https://nodejs.org/) - v24.0.0 or later (for frontend)
+- [Node.js](https://nodejs.org/) - v26.x (for frontend)
 
 ### Local - Quick Start
 

@@ -1,5 +1,5 @@
 # ---------- Builder stage ----------
-FROM --platform=$BUILDPLATFORM node:24-slim AS builder
+FROM --platform=$BUILDPLATFORM node:26-slim AS builder
 
 # Set working directory
 WORKDIR /usr/src/app
@@ -13,6 +13,9 @@ RUN npm cache clean --force \
 
 # Copy source code
 COPY . .
+
+# Optional override of the .env* default (kubeflow), e.g. standalone
+ARG DEPLOYMENT_MODE
 
 # Build the application
 RUN npm run build:prod

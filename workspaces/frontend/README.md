@@ -1,10 +1,8 @@
 # Kubeflow Workspaces Frontend
-The Kubeflow Workspaces Frontend is the web user interface used to monitor and manage Kubeflow Workspaces as part of [Kubeflow Notebooks 2.0](https://github.com/kubeflow/kubeflow/issues/7156).
 
-> ⚠️ __Warning__ ⚠️
->
-> The Kubeflow Workspaces Frontend is a work in progress and is __NOT__ currently ready for use.
-> We greatly appreciate any contributions.
+The Kubeflow Workspaces Frontend is the web user interface used to monitor and
+manage Kubeflow Workspaces as part of [Kubeflow Notebooks
+2.0](https://github.com/kubeflow/kubeflow/issues/7156).
 
 # Dev Setup
 
@@ -13,7 +11,7 @@ The Kubeflow Workspaces Frontend is the web user interface used to monitor and m
 This project requires the following tools to be installed on your system:
 
 - [NodeJS and NPM](https://nodejs.org/)
-  - Node recommended version -> `24.0.0`
+  - Node recommended version -> `26.x`
   - NPM recommended version -> `11.10.0`
 
 ## Development

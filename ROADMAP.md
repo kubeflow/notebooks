@@ -6,8 +6,8 @@ Kubeflow Notebooks runs interactive development environments for AI, ML, and dat
 
 This repository maintains two development branches and follows [semver](https://semver.org/) for versioning:
 
-- `notebooks-v1`: the stable Kubeflow Notebooks v1 codebase used by current Kubeflow platform releases.
-- `notebooks-v2`: the Kubeflow Notebooks v2 codebase, also described as Kubeflow Workspaces, under active development with alpha release tags.
+- `notebooks-v1`: the deprecated Kubeflow Notebooks v1 codebase.
+- `notebooks-v2`: the now default Kubeflow Notebooks v2 codebase, also described as Kubeflow Workspaces, under active development.
 
 ## Notebooks 2.0 / Kubeflow Workspaces
 
@@ -28,8 +28,8 @@ The key API direction is to split the existing Notebook model into:
 
 Near-term work is focused on:
 
-- Maintaining the stable Notebooks v1 experience for current Kubeflow platform users.
-- Developing and validating Notebooks v2 / Workspaces through alpha releases.
+- Deprecating Notebooks v1.
+- Developing and validating Notebooks v2 / Workspaces.
 - Providing admin-defined `WorkspaceKind` templates so users can choose IDE, image, pod configuration, and volumes without understanding all Kubernetes pod details.
 - Supporting safer workspace updates, including image and pod-configuration changes managed by admins.
 - Improving support for resource-sensitive environments, including GPU-oriented pod configurations and future lifecycle controls such as culling or maximum runtime policies.

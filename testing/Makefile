@@ -14,7 +14,20 @@ BACKEND_IMG ?= $(REGISTRY)/$(BACKEND_NAME):$(TAG)
 FRONTEND_NAME ?= workspaces-frontend
 FRONTEND_IMG ?= $(REGISTRY)/$(FRONTEND_NAME):$(TAG)
 
+WORKSPACES_NAMESPACE ?= kubeflow-workspaces
+
+# Redeploying uncommitted changes reuses the same "-dirty" tag, so the Deployment spec is
+# unchanged and nothing rolls out. Restart it so the pods run the image just loaded.
+define restart-deployment
+	kubectl -n $(WORKSPACES_NAMESPACE) rollout restart deployment/$(1)
+	kubectl -n $(WORKSPACES_NAMESPACE) rollout status deployment/$(1) --timeout=180s
+endef
+
 KIND_CLUSTER_NAME ?= local-e2e
+export KIND_CLUSTER_NAME
+# The Cypress context guard only allows this cluster unless told otherwise.
+E2E_ALLOWED_CONTEXTS ?= kind-$(KIND_CLUSTER_NAME)
+export E2E_ALLOWED_CONTEXTS
 
 # Setting SHELL to bash allows bash commands to be executed by recipes.
 # Options are set to exit when a recipe line exits non-zero or a piped command fails.
@@ -44,48 +57,66 @@ help: ## Display this help.
 
 ##@ Deployment
 
-.PHONY: setup-cluster
-setup-cluster: check-kubectl check-kind ## Set up a complete kind cluster with cert-manager and Istio.
-	bash scripts/setup-kind.sh
+.PHONY: setup-kind
+setup-kind: check-kubectl kind ## Create a Kind cluster for e2e testing.
+	PATH="$(LOCALBIN):$$PATH" bash scripts/setup-kind.sh
+
+.PHONY: setup-deps
+setup-deps: check-kubectl check-kind-context ## Install cluster dependencies (cert-manager and Istio).
 	bash scripts/setup-cert-manager.sh
 	bash scripts/setup-istio.sh
 
+.PHONY: setup-cluster
+setup-cluster: setup-kind setup-deps ## Set up a complete kind cluster with cert-manager and Istio.
+
 .PHONY: teardown-cluster
-teardown-cluster: check-kind ## Delete the Kind cluster.
-	kind delete cluster --name $(KIND_CLUSTER_NAME)
+teardown-cluster: kind ## Delete the Kind cluster.
+	$(KIND) delete cluster --name $(KIND_CLUSTER_NAME)
 
 .PHONY: deploy-controller
-deploy-controller: check-kind check-kind-context ## Build and deploy the controller.
+deploy-controller: kind check-kind-context ## Build and deploy the controller.
 	$(MAKE) -C ../workspaces/controller docker-build IMG=$(CONTROLLER_IMG)
-	kind load docker-image $(CONTROLLER_IMG) --name $(KIND_CLUSTER_NAME)
+	$(KIND) load docker-image $(CONTROLLER_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/controller deploy IMG=$(CONTROLLER_IMG)
+	$(call restart-deployment,$(CONTROLLER_NAME))
 
 .PHONY: deploy-backend
-deploy-backend: check-kind check-kind-context ## Build and deploy the backend.
+deploy-backend: kind check-kind-context ## Build and deploy the backend.
 	$(MAKE) -C ../workspaces/backend docker-build IMG=$(BACKEND_IMG)
-	kind load docker-image $(BACKEND_IMG) --name $(KIND_CLUSTER_NAME)
+	$(KIND) load docker-image $(BACKEND_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/backend deploy IMG=$(BACKEND_IMG)
+	$(call restart-deployment,$(BACKEND_NAME))
 
 .PHONY: deploy-frontend
-deploy-frontend: check-kind check-kind-context ## Build and deploy the frontend.
-	$(MAKE) -C ../workspaces/frontend docker-build IMG=$(FRONTEND_IMG)
-	kind load docker-image $(FRONTEND_IMG) --name $(KIND_CLUSTER_NAME)
+deploy-frontend: kind check-kind-context ## Build and deploy the frontend.
+	$(MAKE) -C ../workspaces/frontend docker-build IMG=$(FRONTEND_IMG) DEPLOYMENT_MODE=standalone
+	$(KIND) load docker-image $(FRONTEND_IMG) --name $(KIND_CLUSTER_NAME)
 	$(MAKE) -C ../workspaces/frontend deploy IMG=$(FRONTEND_IMG)
+	$(call restart-deployment,$(FRONTEND_NAME))
 
 .PHONY: deploy-all
 deploy-all: deploy-controller deploy-backend deploy-frontend ## Deploy all components.
 
 ##@ E2E Tests
 
-.PHONY: sanity-check
-sanity-check: check-kind-context ## Verify all components are deployed and responding.
-	@bash scripts/sanity-check.sh
+.PHONY: cluster-readiness
+cluster-readiness: check-kind-context ## Verify all components are deployed and responding.
+	@bash scripts/cluster-readiness.sh
 
-.PHONY: local-e2e
-local-e2e: ## Run e2e tests.
-	@echo "..."
-	@echo "TODO: there are no e2e tests yet, they will be defined in Cypress..."
-	@echo "..."
+# Optional: a single spec (or glob), relative to testing/e2e, e.g.
+#   make test-headless SPEC=cypress/tests/workspace/user/list.cy.ts
+SPEC ?=
+
+.PHONY: test-headless
+test-headless: check-kind-context ## Run Cypress e2e tests headless against deployed stack (SPEC=<path> for one spec).
+	@bash scripts/run-e2e.sh run $(if $(SPEC),--spec "$(SPEC)")
+
+.PHONY: test-interactive
+test-interactive: check-kind-context ## Open the interactive Cypress runner against deployed stack.
+	@bash scripts/run-e2e.sh open
+
+.PHONY: e2e
+e2e: setup-cluster deploy-all cluster-readiness test-headless ## Run full e2e pipeline: cluster setup, deploy, and test.
 
 ##@ Dependencies
 
@@ -94,12 +125,18 @@ LOCALBIN ?= $(shell pwd)/bin
 $(LOCALBIN):
 	mkdir -p $(LOCALBIN)
 
-.PHONY: check-kind
-check-kind: ## Verify that kind is available in PATH.
-	@command -v kind >/dev/null 2>&1 || { \
-		echo "ERROR: kind is not found in PATH. Please install kind."; \
-		exit 1; \
-	}
+## Tool Binaries
+KIND ?= $(LOCALBIN)/kind
+
+## Tool Versions
+# NOTE: keep in sync with KIND_VERSION in developing/Makefile and the kind-action
+#       `version` in .github/workflows (kindest/node v1.37 requires kind v0.32.0 or newer)
+KIND_VERSION ?= v0.33.0
+
+.PHONY: kind
+kind: $(KIND) ## Download kind locally if necessary.
+$(KIND): $(LOCALBIN)
+	$(call go-install-tool,$(KIND),sigs.k8s.io/kind,$(KIND_VERSION))
 
 .PHONY: check-kind-context
 check-kind-context: ## Verify that the current kubectl context is set to the expected kind cluster.
@@ -119,6 +156,22 @@ check-kubectl: ## Verify that kubectl is available in PATH.
 		echo "ERROR: kubectl is not found in PATH. Please install kubectl."; \
 		exit 1; \
 	}
+
+# go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
+# $1 - target path with name of binary
+# $2 - package url which can be installed
+# $3 - specific version of package
+define go-install-tool
+@[ -f "$(1)-$(3)" ] || { \
+set -e; \
+package=$(2)@$(3) ;\
+echo "Downloading $${package}" ;\
+rm -f $(1) || true ;\
+GOBIN=$(LOCALBIN) go install $${package} ;\
+mv $(1) $(1)-$(3) ;\
+} ;\
+ln -sf $(1)-$(3) $(1)
+endef
 
 .PHONY: clean
 clean: ## Remove downloaded tool binaries.

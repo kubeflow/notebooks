@@ -66,6 +66,7 @@ describe('WorkspaceFormPropertiesSelection mount paths', () => {
         homeVolumeMountPath="/home/jovyan"
         displayNameError={null}
         onDisplayNameChange={jest.fn()}
+        onDisplayNameBlur={jest.fn()}
         resourceNameError={null}
         isResourceNameEditing={false}
         onStartResourceNameEdit={jest.fn()}
@@ -106,6 +107,7 @@ describe('WorkspaceFormPropertiesSelection mount paths', () => {
         homeVolumeMountPath={undefined}
         displayNameError={null}
         onDisplayNameChange={jest.fn()}
+        onDisplayNameBlur={jest.fn()}
         resourceNameError={null}
         isResourceNameEditing={false}
         onStartResourceNameEdit={jest.fn()}
@@ -140,6 +142,7 @@ describe('WorkspaceFormPropertiesSelection mount paths', () => {
         homeVolumeMountPath={undefined}
         displayNameError={null}
         onDisplayNameChange={jest.fn()}
+        onDisplayNameBlur={jest.fn()}
         resourceNameError={null}
         isResourceNameEditing={false}
         onStartResourceNameEdit={jest.fn()}
@@ -180,6 +183,7 @@ describe('WorkspaceFormPropertiesSelection expansion', () => {
         onSelect: jest.fn(),
         displayNameError: null,
         onDisplayNameChange: jest.fn(),
+        onDisplayNameBlur: jest.fn(),
         resourceNameError: null,
         isResourceNameEditing: false,
         onStartResourceNameEdit: jest.fn(),

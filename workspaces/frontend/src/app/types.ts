@@ -3,6 +3,7 @@ import {
   OptionsPodConfigValue,
   V1Beta1WorkspaceKindAsset,
   V1Beta1ActivityProbe,
+  V1Beta1WorkspaceKindPort,
   WorkspacekindsActivityRule,
   WorkspacekindsPodMetadata,
   WorkspacekindsPodVolumeMountPaths,
@@ -56,8 +57,6 @@ export interface WorkspaceFormData {
 
 export interface WorkspaceCountPerOption {
   count: number;
-  countByImage: Record<OptionsImageConfigValue['id'], number>;
-  countByPodConfig: Record<OptionsPodConfigValue['id'], number>;
   countByNamespace: Record<WorkspacesWorkspaceListItem['namespace'], number>;
 }
 
@@ -120,6 +119,7 @@ export interface WorkspaceKindPodTemplateData {
   volumeMountPaths: WorkspacekindsPodVolumeMountPaths;
   activityProbe?: V1Beta1ActivityProbe;
   extraVolumeMounts?: WorkspacesPodVolumeMount[];
+  ports?: V1Beta1WorkspaceKindPort[];
 }
 
 export interface ActivityRuleEntry extends WorkspacekindsActivityRule {

@@ -266,6 +266,14 @@ const WorkspaceForm: React.FC = () => {
     [setData, data.properties, isResourceNameManuallyEdited, mode],
   );
 
+  // Surrounding whitespace never affects the generated resource name, so trimming on blur
+  // must not regenerate it (which would also re-roll its random suffix).
+  const onDisplayNameBlur = useCallback(() => {
+    const displayName = data.properties.displayName.trim();
+    setDisplayNameError(validateDisplayName(displayName));
+    setData('properties', { ...data.properties, displayName });
+  }, [setData, data.properties]);
+
   const onStartResourceNameEdit = useCallback(() => {
     setIsResourceNameEditing(true);
   }, []);
@@ -479,18 +487,16 @@ const WorkspaceForm: React.FC = () => {
   // Get original values for edit mode diff
   const originalImage = useMemo(
     () =>
-      originalData?.kind?.podTemplate.options.imageConfig.values?.find(
-        (image) => image.id === originalData.imageConfig,
-      ),
-    [originalData],
+      allValuesData?.imageConfig.values?.find((image) => image.id === originalData?.imageConfig),
+    [allValuesData, originalData?.imageConfig],
   );
 
   const originalPodConfig = useMemo(
     () =>
-      originalData?.kind?.podTemplate.options.podConfig.values?.find(
-        (podConfig) => podConfig.id === originalData.podConfig,
+      allValuesData?.podConfig.values?.find(
+        (podConfig) => podConfig.id === originalData?.podConfig,
       ),
-    [originalData],
+    [allValuesData, originalData?.podConfig],
   );
 
   if (initialFormDataError) {
@@ -506,6 +512,8 @@ const WorkspaceForm: React.FC = () => {
     selectedKind: data.kind,
     selectedImage,
     selectedPodConfig,
+    selectedImageId: data.imageConfig,
+    selectedPodConfigId: data.podConfig,
     properties: data.properties,
     currentStep,
     onNavigateToStep: navigateToStep,
@@ -516,6 +524,8 @@ const WorkspaceForm: React.FC = () => {
     originalKind: originalData?.kind,
     originalImage,
     originalPodConfig,
+    originalImageId: originalData?.imageConfig,
+    originalPodConfigId: originalData?.podConfig,
     originalProperties: originalData?.properties,
   };
 
@@ -672,6 +682,7 @@ const WorkspaceForm: React.FC = () => {
                         homeVolumeMountPath={data.kind?.podTemplate.volumeMountPaths.home}
                         displayNameError={displayNameError}
                         onDisplayNameChange={onDisplayNameChange}
+                        onDisplayNameBlur={onDisplayNameBlur}
                         resourceNameError={resourceNameError}
                         isResourceNameEditing={isResourceNameEditing}
                         onStartResourceNameEdit={onStartResourceNameEdit}

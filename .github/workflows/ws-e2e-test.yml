@@ -11,12 +11,44 @@ on:
       - v*-branch
   pull_request:
     paths:
-      - workspaces/**
-      - testing/**
+      - 'workspaces/**'
+      - 'testing/**'
 
 jobs:
-  e2e-test:
+  # Fast feedback (typecheck, lint, spec paths, formatting) before spending time on a cluster.
+  e2e-static:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: testing/e2e
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ./testing/e2e/package.json
+          cache: npm
+          cache-dependency-path: ./testing/e2e/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # Static checks don't run Cypress, so skip its binary download.
+          CYPRESS_INSTALL_BINARY: '0'
+
+      - name: Run static checks
+        run: npm run test:static
+
+  e2e-test:
+    needs: e2e-static
+    runs-on: ubuntu-latest
+    env:
+      # Colorize `cypress run` / headless Electron logs so CI output is readable.
+      TERM: xterm-256color
+      # Read by the testing/ Makefile and scripts, so the cluster name is defined once.
+      KIND_CLUSTER_NAME: local-e2e
     defaults:
       run:
         working-directory: testing
@@ -24,20 +56,42 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ./testing/e2e/package.json
+          cache: npm
+          cache-dependency-path: ./testing/e2e/package-lock.json
+
       - name: Set up Kind
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
-          config: ./testing/kind-1-35.yaml
-          cluster_name: "local-e2e"
+          # NOTE: keep in sync with KIND_VERSION in testing/Makefile and developing/Makefile
+          version: v0.33.0
+          config: ./testing/kind-1-37.yaml
+          cluster_name: ${{ env.KIND_CLUSTER_NAME }}
 
-      - name: Install Cluster Dependencies
-        run: make setup-cluster
+      - name: Install cluster dependencies
+        run: make setup-deps
 
-      - name: Deploy Kubeflow Workspaces
+      - name: Deploy components
         run: make deploy-all
 
-      - name: Verify Deployment
-        run: make sanity-check
+      - name: Verify cluster readiness
+        run: make cluster-readiness
 
-      - name: Run local-e2e tests
-        run: make local-e2e
+      - name: Run e2e tests
+        run: make test-headless
+
+      - name: Upload test artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-test-results
+          # Videos for passing specs are deleted by the `after:spec` hook in cypress/support/plugin/index.ts,
+          # so only the videos/screenshots relevant to the failure are uploaded here.
+          path: |
+            testing/e2e/cypress/videos/
+            testing/e2e/cypress/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
