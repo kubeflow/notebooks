@@ -70,7 +70,7 @@ const (
 	timeout = time.Second * 180
 
 	// how long to wait in "Consistently" blocks
-	duration = time.Second * 10 //nolint:unused
+	duration = time.Second * 10
 
 	// how frequently to poll for conditions
 	interval = time.Second * 1
@@ -1557,6 +1557,9 @@ var _ = Describe("controller", Ordered, func() {
 			Consistently(verifyStaysRunning, 10*time.Second, interval).Should(Succeed())
 		})
 	})
+
+	// Secrets tests live in secrets_test.go
+	registerSecretsTests()
 
 	Context("Warning Events", func() {
 
