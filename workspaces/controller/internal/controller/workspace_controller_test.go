@@ -2689,18 +2689,18 @@ var _ = Describe("Workspace Controller", func() {
 			Entry("prioritizes all image pull failures over crash loops",
 				[]corev1.ContainerStatus{
 					waitingContainer("setup", "CrashLoopBackOff", "setup exited"),
-					waitingContainer("helper", "ImagePullBackOff", "helper image unavailable"),
+					waitingContainer("helper", "ImagePullBackOff", "image unavailable, retrying"),
 				},
 				[]corev1.ContainerStatus{
 					waitingContainer("main", "ImagePullBackOff", "main image unavailable"),
 					waitingContainer("proxy", "CrashLoopBackOff", "proxy exited"),
 				},
-				"Workspace Container is not running (ImagePullBackOff): helper: helper image unavailable, main: main image unavailable",
+				"Workspace Container is not running (ImagePullBackOff): helper: image unavailable, retrying; main: main image unavailable",
 			),
 			Entry("aggregates crash loops across init and regular containers",
 				[]corev1.ContainerStatus{waitingContainer("setup", "CrashLoopBackOff", "setup exited")},
 				[]corev1.ContainerStatus{waitingContainer("main", "CrashLoopBackOff", "main exited")},
-				"Workspace Container is not running (CrashLoopBackOff): setup: setup exited, main: main exited",
+				"Workspace Container is not running (CrashLoopBackOff): setup: setup exited; main: main exited",
 			),
 			Entry("identifies the container when the waiting message is empty",
 				nil,
@@ -2708,6 +2708,27 @@ var _ = Describe("Workspace Controller", func() {
 				"Workspace Container is not running (ImagePullBackOff): proxy",
 			),
 		)
+
+		It("should return Pending when containers are waiting without failures", func() {
+			reconciler.Client = k8sClient
+			pod.Namespace = namespaceName
+			pod.UID = "workspace-state-container-starting"
+			pod.Status.Phase = corev1.PodPending
+			pod.Status.InitContainerStatuses = []corev1.ContainerStatus{
+				waitingContainer("setup", "ContainerCreating", ""),
+			}
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{
+				waitingContainer("main", "PodInitializing", ""),
+			}
+
+			state, message, result, err := reconciler.generateWorkspaceState(
+				ctx, logr.Discard(), false, statefulSet, pod,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(state).To(Equal(kubefloworgv1beta1.WorkspaceStatePending))
+			Expect(message).To(Equal(stateMsgPendingPodPending))
+			Expect(result).To(Equal(ctrl.Result{RequeueAfter: 15 * time.Second}))
+		})
 	})
 
 	Context("When generating a StatefulSet with per-podConfig metadata", func() {

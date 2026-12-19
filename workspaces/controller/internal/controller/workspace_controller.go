@@ -2145,10 +2145,10 @@ func workspaceContainerFailureMessage(pod *corev1.Pod) string {
 		}
 	}
 	if len(imagePullFailures) > 0 {
-		return fmt.Sprintf(stateMsgErrorContainerImagePullBackOff, strings.Join(imagePullFailures, ", "))
+		return fmt.Sprintf(stateMsgErrorContainerImagePullBackOff, strings.Join(imagePullFailures, "; "))
 	}
 	if len(crashLoops) > 0 {
-		return fmt.Sprintf(stateMsgErrorContainerCrashLoopBackOff, strings.Join(crashLoops, ", "))
+		return fmt.Sprintf(stateMsgErrorContainerCrashLoopBackOff, strings.Join(crashLoops, "; "))
 	}
 	return ""
 }
