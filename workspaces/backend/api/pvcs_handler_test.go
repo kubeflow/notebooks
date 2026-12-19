@@ -724,7 +724,6 @@ var _ = Describe("PVCs Handler", func() {
 			workspace.Spec.PodTemplate.Volumes = volumes
 			Expect(k8sClient.Update(ctx, workspace)).To(Succeed())
 
-
 			path := strings.Replace(constants.PVCsByNamePath, ":"+constants.NamespacePathParam, namespaceName1, 1)
 			path = strings.Replace(path, ":"+constants.ResourceNamePathParam, pvcName1, 1)
 			req, err := http.NewRequest(http.MethodDelete, path, http.NoBody)
