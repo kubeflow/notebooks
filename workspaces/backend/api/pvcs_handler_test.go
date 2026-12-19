@@ -710,6 +710,43 @@ var _ = Describe("PVCs Handler", func() {
 			Expect(k8sClient.Delete(ctx, namespace)).To(Succeed())
 		})
 
+		DescribeTable("should preserve a PVC referenced by a Workspace", func(volumes kubefloworgv1beta1.WorkspacePodVolumes) {
+			workspace := &kubefloworgv1beta1.Workspace{}
+			key := types.NamespacedName{Name: workspaceName1, Namespace: namespaceName1}
+			Expect(k8sClient.Get(ctx, key, workspace)).To(Succeed())
+			originalSpec := workspace.Spec.DeepCopy()
+			DeferCleanup(func() {
+				Expect(k8sClient.Get(ctx, key, workspace)).To(Succeed())
+				workspace.Spec = *originalSpec
+				Expect(k8sClient.Update(ctx, workspace)).To(Succeed())
+			})
+			workspace.Spec.Paused = true
+			workspace.Spec.PodTemplate.Volumes = volumes
+			Expect(k8sClient.Update(ctx, workspace)).To(Succeed())
+
+
+			path := strings.Replace(constants.PVCsByNamePath, ":"+constants.NamespacePathParam, namespaceName1, 1)
+			path = strings.Replace(path, ":"+constants.ResourceNamePathParam, pvcName1, 1)
+			req, err := http.NewRequest(http.MethodDelete, path, http.NoBody)
+			Expect(err).NotTo(HaveOccurred())
+			req.Header.Set(userIdHeader, adminUser)
+			ps := httprouter.Params{
+				{Key: constants.NamespacePathParam, Value: namespaceName1},
+				{Key: constants.ResourceNamePathParam, Value: pvcName1},
+			}
+			rr := httptest.NewRecorder()
+			a.DeletePVCHandler(rr, req, ps)
+			Expect(rr.Code).To(Equal(http.StatusConflict), descUnexpectedHTTPStatus, rr.Body.String())
+			Expect(rr.Body.String()).To(ContainSubstring("PVC is referenced by a Workspace"))
+
+			pvc := &corev1.PersistentVolumeClaim{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: pvcName1, Namespace: namespaceName1}, pvc)).To(Succeed())
+			Expect(pvc.DeletionTimestamp).To(BeNil())
+		},
+			Entry("as a home volume", kubefloworgv1beta1.WorkspacePodVolumes{Home: ptr.To(pvcName1)}),
+			Entry("as a data volume", kubefloworgv1beta1.WorkspacePodVolumes{Data: []kubefloworgv1beta1.PodVolumeMount{{PVCName: pvcName1, MountPath: "/data"}}}),
+		)
+
 		It("should include pod cross-references for PVC 1", func() {
 			By("creating the HTTP request")
 			path := strings.Replace(constants.PVCsByNamespacePath, ":"+constants.NamespacePathParam, namespaceName1, 1)

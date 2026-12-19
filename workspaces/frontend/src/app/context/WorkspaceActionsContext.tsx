@@ -14,6 +14,7 @@ import { WorkspaceStopActionModal } from '~/app/pages/Workspaces/workspaceAction
 import { WorkspacesRedirectStep, WorkspacesWorkspaceListItem } from '~/generated/data-contracts';
 import { NotebookApis } from '~/shared/api/notebookApi';
 import { buildWorkspaceUpdatePayload } from '~/shared/api/workspacePayloads';
+import { extractErrorMessage } from '~/shared/api/apiUtils';
 
 const resolveRedirectTargetId = (
   redirectChain: WorkspacesRedirectStep[] | undefined,
@@ -167,10 +168,18 @@ export const WorkspaceActionsContextProvider: React.FC<WorkspaceActionsContextPr
       }
       await api.workspaces.deleteWorkspace(workspaceNamespace, workspaceName);
       if (volumeToDelete) {
-        await api.pvc.deletePvc(workspaceNamespace, volumeToDelete);
-        notification.info(
-          `Workspace '${workspaceName}' and home volume '${volumeToDelete}' deleted successfully`,
-        );
+        try {
+          await api.pvc.deletePvc(workspaceNamespace, volumeToDelete);
+          notification.info(
+            `Workspace '${workspaceName}' and home volume '${volumeToDelete}' deleted successfully`,
+          );
+        } catch (err) {
+          const error = extractErrorMessage(err);
+          const message = typeof error === 'string' ? error : error.error.message;
+          notification.warning(
+            `Workspace '${workspaceName}' deleted, but home volume '${volumeToDelete}' could not be deleted. ${message}`,
+          );
+        }
       } else {
         notification.info(`Workspace '${workspaceName}' deleted successfully`);
       }

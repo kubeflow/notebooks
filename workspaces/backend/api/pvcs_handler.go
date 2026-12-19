@@ -236,6 +236,10 @@ func (a *App) DeletePVCHandler(w http.ResponseWriter, r *http.Request, ps httpro
 			a.forbiddenResponse(w, r, err.Error())
 			return
 		}
+		if errors.Is(err, repository.ErrPVCInUse) {
+			a.internalConflictResponse(w, r, err)
+			return
+		}
 		if apierrors.IsConflict(err) {
 			causes := helper.StatusCausesFromAPIStatus(err)
 			a.conflictResponse(w, r, err, causes)

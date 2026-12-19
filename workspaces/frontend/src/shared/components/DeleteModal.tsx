@@ -166,7 +166,7 @@ const DeleteModal: React.FC<DeleteModalProps> = ({
               <Checkbox
                 id="delete-home-volume"
                 label={`Also delete the home volume ${homeVolumeName}`}
-                description="Deletes this PersistentVolumeClaim and the files stored on it. Data volumes mounted beside the home directory stay."
+                description="Deletes this PersistentVolumeClaim and the files stored on it. The home volume is kept if another Workspace references it. Data volumes mounted beside the home directory stay."
                 isChecked={deleteHomeVolume}
                 onChange={(_event, checked) => setDeleteHomeVolume(checked)}
                 data-testid="delete-home-volume-checkbox"

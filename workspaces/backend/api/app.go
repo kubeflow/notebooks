@@ -51,6 +51,7 @@ func NewApp(
 	cfg *config.EnvConfig,
 	logger *slog.Logger,
 	cl client.Client,
+	apiReader client.Reader,
 	// configMapClient is a label-filtered cached client for image-source ConfigMaps.
 	configMapClient client.Client,
 	scheme *runtime.Scheme,
@@ -71,7 +72,7 @@ func NewApp(
 	app := &App{
 		Config:               cfg,
 		logger:               logger,
-		repositories:         repositories.NewRepositories(cfg, cl, configMapClient, clientset, logger),
+		repositories:         repositories.NewRepositories(cfg, cl, apiReader, configMapClient, clientset, logger),
 		Scheme:               scheme,
 		StrictYamlSerializer: yamlSerializerInfo.StrictSerializer,
 		RequestAuthN:         reqAuthN,
