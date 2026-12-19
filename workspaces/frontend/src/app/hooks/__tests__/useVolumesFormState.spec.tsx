@@ -149,6 +149,29 @@ describe('useVolumesFormState', () => {
       expect(result.current.mountPath).toBe('/data/my-vol');
     });
 
+    it('saves the last confirmed path when a second edit is cancelled', async () => {
+      const volumeToEdit = { pvcName: 'data', mountPath: '/data', isAttached: true };
+      const onVolumeEdited = jest.fn();
+      const { result } = renderHook(() =>
+        useVolumesFormState({ ...defaultArgs, volumeToEdit, onVolumeEdited }),
+      );
+
+      act(() => {
+        result.current.handleStartMountPathEdit();
+        result.current.setMountPath('/mnt/training');
+      });
+      act(() => result.current.handleConfirmMountPathEdit());
+      act(() => {
+        result.current.handleStartMountPathEdit();
+        result.current.setMountPath('/mnt/scratch');
+      });
+      act(() => result.current.handleCancelMountPathEdit());
+
+      expect(result.current.isMountPathEditing).toBe(false);
+      await act(() => result.current.handleSubmit());
+      expect(onVolumeEdited).toHaveBeenCalledWith('/mnt/training', false);
+    });
+
     it('restores to volumeToEdit.mountPath in edit mode', () => {
       const volumeToEdit: WorkspacesPodVolumeMountValue = {
         pvcName: 'pvc',
