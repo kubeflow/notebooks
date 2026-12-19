@@ -25,6 +25,13 @@ You can use the following ways to report security vulnerabilities privately:
 
 Please provide detailed information to help us understand and address the issue promptly.
 
+In order to understand the project's security goals, trust boundaries and the
+responsibilities of Platform Administrators please check the
+[THREAT_MODEL.md](THREAT_MODEL.md) which should also help you understand
+whether you found a bug, a vulnerability or something that is working as
+designed.
+
+
 ## Disclosure Process
 
 **Acknowledgment**: We will acknowledge receipt of your report within 10 business days.
