@@ -110,6 +110,22 @@ export const isValidWorkspaceKindYaml = (data: any): boolean => {
   const podTemplate = spec.podTemplate as Record<string, unknown>;
 
   // Check options configuration
+  if (
+    podTemplate.ports !== undefined &&
+    (!Array.isArray(podTemplate.ports) ||
+      !podTemplate.ports.every((port: unknown) => {
+        if (!port || typeof port !== 'object') {
+          return false;
+        }
+        const declaration = port as Record<string, unknown>;
+        return ['id', 'defaultDisplayName', 'protocol'].every(
+          (field) => typeof declaration[field] === 'string',
+        );
+      }))
+  ) {
+    return false;
+  }
+
   if (typeof podTemplate.options !== 'object' || !podTemplate.options) {
     return false;
   }
@@ -425,6 +441,7 @@ export const convertFormDataToUpdate = (
   },
   podTemplate: {
     ...original.podTemplate,
+    ports: formData.podTemplate.ports ?? original.podTemplate.ports,
     podMetadata: {
       labels: formData.podTemplate.podMetadata.labels,
       annotations: formData.podTemplate.podMetadata.annotations,
