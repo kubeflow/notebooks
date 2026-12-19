@@ -24,6 +24,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -282,78 +283,114 @@ var _ = Describe("CopyRoleBindingFields", func() {
 	})
 })
 
-var _ = Describe("CopyStatefulSetFields", func() {
+var _ = Describe("BuildStatefulSetApplyConfiguration", func() {
 
-	// newStatefulSet returns a StatefulSet with the provided labels and annotations.
-	// spec.replicas is set so CopyStatefulSetFields can dereference it, and the selector
-	// and template are left equal so only metadata differences are exercised.
-	newStatefulSet := func(labels, annotations map[string]string) *appsv1.StatefulSet {
-		replicas := int32(1)
-		return &appsv1.StatefulSet{
+	It("should populate metadata, ownerReferences, and spec fields while omitting unset defaults", func() {
+		desired := &appsv1.StatefulSet{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:        "ws-my-workspace-abcdef",
-				Namespace:   "my-namespace",
-				Labels:      labels,
-				Annotations: annotations,
+				GenerateName: "ws-my-workspace-",
+				Namespace:    "my-namespace",
+				Labels:       map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"},
+				Annotations:  map[string]string{"my-annotation": "my-value"},
+				OwnerReferences: []metav1.OwnerReference{
+					{
+						APIVersion:         kubefloworgv1beta1.GroupVersion.String(),
+						Kind:               "Workspace",
+						Name:               "my-workspace",
+						UID:                types.UID("workspace-uid-1"),
+						Controller:         new(true),
+						BlockOwnerDeletion: new(true),
+					},
+				},
 			},
 			Spec: appsv1.StatefulSetSpec{
-				Replicas: &replicas,
+				Replicas: new(int32(1)),
+				Selector: &metav1.LabelSelector{
+					MatchLabels: map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"},
+				},
+				Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{
+						Labels: map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"},
+					},
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{
+							{
+								Name:  "main",
+								Image: "example/image:v1",
+							},
+						},
+					},
+				},
+				UpdateStrategy: appsv1.StatefulSetUpdateStrategy{
+					Type: appsv1.OnDeleteStatefulSetStrategyType,
+				},
 			},
 		}
-	}
 
-	It("should not require an update when the desired and target metadata match", func() {
-		labels := map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"}
-		desired := newStatefulSet(labels, nil)
-		target := newStatefulSet(labels, nil)
+		ac, err := BuildStatefulSetApplyConfiguration(desired, "ws-my-workspace-abcde")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ac.APIVersion).To(HaveValue(Equal("apps/v1")))
+		Expect(ac.Kind).To(HaveValue(Equal("StatefulSet")))
+		Expect(ac.Name).To(HaveValue(Equal("ws-my-workspace-abcde")))
+		Expect(ac.Namespace).To(HaveValue(Equal("my-namespace")))
+		Expect(ac.GenerateName).To(BeNil())
+		Expect(ac.Labels).To(Equal(map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"}))
+		Expect(ac.Annotations).To(Equal(map[string]string{"my-annotation": "my-value"}))
+		Expect(ac.OwnerReferences).To(HaveLen(1))
+		Expect(ac.OwnerReferences[0].UID).To(HaveValue(Equal(types.UID("workspace-uid-1"))))
+		Expect(ac.OwnerReferences[0].Controller).To(HaveValue(BeTrue()))
+		Expect(ac.OwnerReferences[0].BlockOwnerDeletion).To(HaveValue(BeTrue()))
 
-		Expect(CopyStatefulSetFields(desired, target)).To(BeFalse())
+		Expect(ac.Spec).NotTo(BeNil())
+		Expect(ac.Spec.Replicas).To(HaveValue(Equal(int32(1))))
+		Expect(ac.Spec.ServiceName).To(BeNil())
+		Expect(ac.Spec.Template).NotTo(BeNil())
+		Expect(ac.Spec.Template.CreationTimestamp).To(BeNil())
+		Expect(ac.Spec.Template.Spec).NotTo(BeNil())
+		Expect(ac.Spec.Template.Spec.DNSPolicy).To(BeNil())
+		Expect(ac.Spec.Template.Spec.RestartPolicy).To(BeNil())
+		Expect(ac.Spec.Template.Spec.SchedulerName).To(BeNil())
+		Expect(ac.Spec.Template.Spec.TerminationGracePeriodSeconds).To(BeNil())
+		Expect(ac.Spec.Template.Spec.InitContainers).To(BeEmpty())
+		Expect(ac.Spec.Template.Spec.Containers).To(HaveLen(1))
+		Expect(ac.Spec.Template.Spec.Containers[0].Name).To(HaveValue(Equal("main")))
+		Expect(ac.Spec.Template.Spec.Containers[0].Image).To(HaveValue(Equal("example/image:v1")))
+		Expect(ac.Spec.Template.Spec.Containers[0].Resources).To(BeNil())
+		Expect(ac.Spec.Template.Spec.Containers[0].TerminationMessagePath).To(BeNil())
+		Expect(ac.Spec.Template.Spec.Containers[0].TerminationMessagePolicy).To(BeNil())
 	})
 
-	It("should require an update when the desired adds a new label", func() {
-		// a label present only on the desired StatefulSet must be detected, otherwise
-		// labels added to a WorkspaceKind never reach already-running StatefulSets
-		desired := newStatefulSet(
-			map[string]string{
-				"workspaces.kubeflow.org/workspace-name": "my-workspace",
-				"my-label":                               "my-value",
+	It("should preserve explicitly set container resources and zero replicas", func() {
+		desired := &appsv1.StatefulSet{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace: "my-namespace",
 			},
-			nil,
-		)
-		target := newStatefulSet(
-			map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"},
-			nil,
-		)
-
-		Expect(CopyStatefulSetFields(desired, target)).To(BeTrue())
-		Expect(target.Labels).To(HaveKeyWithValue("my-label", "my-value"))
-	})
-
-	It("should require an update when the desired adds a new annotation", func() {
-		desired := newStatefulSet(nil, map[string]string{"my-annotation": "my-value"})
-		target := newStatefulSet(nil, nil)
-
-		Expect(CopyStatefulSetFields(desired, target)).To(BeTrue())
-		Expect(target.Annotations).To(HaveKeyWithValue("my-annotation", "my-value"))
-	})
-
-	It("should replace labels which are only on the target", func() {
-		// the controller fully owns the StatefulSet it created, so its metadata is
-		// replaced rather than merged
-		desired := newStatefulSet(
-			map[string]string{"workspaces.kubeflow.org/workspace-name": "my-workspace"},
-			nil,
-		)
-		target := newStatefulSet(
-			map[string]string{
-				"workspaces.kubeflow.org/workspace-name": "my-workspace",
-				"stale-label":                            "stale-value",
+			Spec: appsv1.StatefulSetSpec{
+				Replicas: new(int32(0)),
+				Template: corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{
+							{
+								Name:  "main",
+								Image: "example/image:v1",
+								Resources: corev1.ResourceRequirements{
+									Requests: corev1.ResourceList{
+										corev1.ResourceCPU: resource.MustParse("500m"),
+									},
+								},
+							},
+						},
+					},
+				},
 			},
-			nil,
-		)
+		}
 
-		Expect(CopyStatefulSetFields(desired, target)).To(BeTrue())
-		Expect(target.Labels).NotTo(HaveKey("stale-label"))
+		ac, err := BuildStatefulSetApplyConfiguration(desired, "ws-my-workspace-abcde")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ac.Spec.Replicas).To(HaveValue(Equal(int32(0))))
+		Expect(ac.Spec.Template.Spec.Containers).To(HaveLen(1))
+		Expect(ac.Spec.Template.Spec.Containers[0].Resources).NotTo(BeNil())
+		Expect(*ac.Spec.Template.Spec.Containers[0].Resources.Requests).To(HaveKeyWithValue(corev1.ResourceCPU, resource.MustParse("500m")))
 	})
 })
 

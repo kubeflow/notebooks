@@ -32,6 +32,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -2807,6 +2809,218 @@ var _ = Describe("Workspace Controller", func() {
 			Expect(statefulSet.Annotations).To(HaveKeyWithValue("origin", "workspacekind")) // WorkspaceKind value survives (no podConfig conflict)
 			Expect(statefulSet.Annotations).To(HaveKeyWithValue("wk-only", "yes"))
 			Expect(statefulSet.Annotations).To(HaveKeyWithValue("cost-center", "research")) // podConfig-only
+		})
+	})
+
+	Context("When reconciling StatefulSets with Server-Side Apply", Ordered, func() {
+		var (
+			workspaceName     string
+			workspaceKindName string
+			workspaceKey      types.NamespacedName
+		)
+
+		BeforeAll(func() {
+			uniqueName := fmt.Sprintf("ws-sts-ssa-%d", time.Now().UnixNano())
+			workspaceName = fmt.Sprintf("workspace-%s", uniqueName)
+			workspaceKindName = fmt.Sprintf("workspacekind-%s", uniqueName)
+			workspaceKey = types.NamespacedName{Name: workspaceName, Namespace: namespaceName}
+
+			workspaceKind := NewExampleWorkspaceKind1(workspaceKindName)
+			workspaceKind.Spec.PodTemplate.Options.PodConfig.Values[0].Spec.PodMetadata = &kubefloworgv1beta1.WorkspaceKindPodMetadata{
+				Labels:      map[string]string{"tier": "tiny", "tiny-only": "yes"},
+				Annotations: map[string]string{"tier-ann": "tiny"},
+			}
+			workspaceKind.Spec.PodTemplate.Options.PodConfig.Values[1].Spec.PodMetadata = &kubefloworgv1beta1.WorkspaceKindPodMetadata{
+				Labels:      map[string]string{"tier": "small"},
+				Annotations: map[string]string{"tier-ann": "small"},
+			}
+			Expect(k8sClient.Create(ctx, workspaceKind)).To(Succeed())
+
+			workspace := NewExampleWorkspace1(workspaceName, namespaceName, workspaceKindName)
+			Expect(k8sClient.Create(ctx, workspace)).To(Succeed())
+		})
+
+		AfterAll(func() {
+			workspace := &kubefloworgv1beta1.Workspace{
+				ObjectMeta: metav1.ObjectMeta{Name: workspaceName, Namespace: namespaceName},
+			}
+			_ = k8sClient.Delete(ctx, workspace)
+
+			stsList := &appsv1.StatefulSetList{}
+			if err := k8sClient.List(ctx, stsList, client.InNamespace(namespaceName), client.MatchingLabels{workspaceNameLabel: workspaceName}); err == nil {
+				for _, s := range stsList.Items {
+					_ = k8sClient.Delete(ctx, &s)
+				}
+			}
+
+			svcList := &corev1.ServiceList{}
+			if err := k8sClient.List(ctx, svcList, client.InNamespace(namespaceName), client.MatchingLabels{workspaceNameLabel: workspaceName}); err == nil {
+				for _, s := range svcList.Items {
+					_ = k8sClient.Delete(ctx, &s)
+				}
+			}
+
+			saList := &corev1.ServiceAccountList{}
+			if err := k8sClient.List(ctx, saList, client.InNamespace(namespaceName), client.MatchingLabels{workspaceNameLabel: workspaceName}); err == nil {
+				for _, sa := range saList.Items {
+					_ = k8sClient.Delete(ctx, &sa)
+				}
+			}
+
+			workspaceKind := &kubefloworgv1beta1.WorkspaceKind{
+				ObjectMeta: metav1.ObjectMeta{Name: workspaceKindName},
+			}
+			_ = k8sClient.Delete(ctx, workspaceKind)
+		})
+
+		getOwnedStatefulSet := func() (*appsv1.StatefulSet, error) {
+			stsList := &appsv1.StatefulSetList{}
+			if err := k8sClient.List(ctx, stsList, client.InNamespace(namespaceName), client.MatchingLabels{workspaceNameLabel: workspaceName}); err != nil {
+				return nil, err
+			}
+			if len(stsList.Items) != 1 {
+				return nil, fmt.Errorf("expected 1 StatefulSet, got %d", len(stsList.Items))
+			}
+			return &stsList.Items[0], nil
+		}
+
+		triggerReconcile := func() {
+			ws := &kubefloworgv1beta1.Workspace{}
+			Expect(k8sClient.Get(ctx, workspaceKey, ws)).To(Succeed())
+			patch := client.MergeFrom(ws.DeepCopy())
+			if ws.Annotations == nil {
+				ws.Annotations = make(map[string]string)
+			}
+			ws.Annotations["test-reconcile-trigger"] = fmt.Sprintf("%d", time.Now().UnixNano())
+			Expect(k8sClient.Patch(ctx, ws, patch)).To(Succeed())
+		}
+
+		It("should not cause false-positive updates when API server defaults are present", func() {
+			var initialSts *appsv1.StatefulSet
+			Eventually(func(g Gomega) {
+				sts, err := getOwnedStatefulSet()
+				g.Expect(err).NotTo(HaveOccurred())
+				// Verify API server populated defaults on spec.template
+				g.Expect(sts.Spec.Template.Spec.DNSPolicy).To(Equal(corev1.DNSClusterFirst))
+				g.Expect(sts.Spec.Template.Spec.RestartPolicy).To(Equal(corev1.RestartPolicyAlways))
+				g.Expect(sts.Spec.Template.Spec.SchedulerName).To(Equal(corev1.DefaultSchedulerName))
+				// Wait until the controller's SSA managedFields entry is present
+				hasApplyEntry := false
+				for _, mf := range sts.ManagedFields {
+					if mf.Manager == "kubeflow-workspaces-controller" && mf.Operation == metav1.ManagedFieldsOperationApply {
+						hasApplyEntry = true
+						break
+					}
+				}
+				g.Expect(hasApplyEntry).To(BeTrue(), "expected SSA managedFields entry from controller")
+				initialSts = sts
+			}, timeout, interval).Should(Succeed())
+
+			initialGen := initialSts.Generation
+			initialRV := initialSts.ResourceVersion
+
+			By("triggering a no-op reconcile on the Workspace")
+			triggerReconcile()
+
+			By("verifying StatefulSet generation and resourceVersion remain unchanged")
+			Consistently(func(g Gomega) {
+				sts, err := getOwnedStatefulSet()
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(sts.Generation).To(Equal(initialGen))
+				g.Expect(sts.ResourceVersion).To(Equal(initialRV))
+			}, 2*time.Second, interval).Should(Succeed())
+		})
+
+		It("should preserve webhook/third-party injected fields across no-op reconciles and podConfig updates", func() {
+			sts, err := getOwnedStatefulSet()
+			Expect(err).NotTo(HaveOccurred())
+
+			By("injecting third-party annotations, labels, sidecar, initContainer, volume, and env via another field manager")
+			injectedAC := appsv1ac.StatefulSet(sts.Name, sts.Namespace).
+				WithSpec(appsv1ac.StatefulSetSpec().
+					WithTemplate(corev1ac.PodTemplateSpec().
+						WithAnnotations(map[string]string{
+							"sidecar.istio.io/status": "injected",
+						}).
+						WithLabels(map[string]string{
+							"third-party.io/managed": "true",
+						}).
+						WithSpec(corev1ac.PodSpec().
+							WithInitContainers(corev1ac.Container().
+								WithName("istio-init").
+								WithImage("istio/proxyv2:1.0"),
+							).
+							WithContainers(
+								corev1ac.Container().
+									WithName(workspacePodTemplateContainerName).
+									WithEnv(corev1ac.EnvVar().
+										WithName("INJECTED_ENV").
+										WithValue("from-webhook"),
+									),
+								corev1ac.Container().
+									WithName("istio-proxy").
+									WithImage("istio/proxyv2:1.0"),
+							).
+							WithVolumes(corev1ac.Volume().
+								WithName("istio-envoy").
+								WithEmptyDir(corev1ac.EmptyDirVolumeSource()),
+							),
+						),
+					),
+				)
+			Expect(k8sClient.Apply(ctx, injectedAC, client.FieldOwner("istio-sidecar-injector"), client.ForceOwnership)).To(Succeed())
+
+			stsAfterInject, err := getOwnedStatefulSet()
+			Expect(err).NotTo(HaveOccurred())
+			genAfterInject := stsAfterInject.Generation
+			rvAfterInject := stsAfterInject.ResourceVersion
+
+			By("triggering a no-op reconcile and verifying injected fields are preserved with no spurious update")
+			triggerReconcile()
+			Consistently(func(g Gomega) {
+				current, err := getOwnedStatefulSet()
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(current.Generation).To(Equal(genAfterInject))
+				g.Expect(current.ResourceVersion).To(Equal(rvAfterInject))
+				g.Expect(current.Spec.Template.Annotations).To(HaveKeyWithValue("sidecar.istio.io/status", "injected"))
+				g.Expect(current.Spec.Template.Labels).To(HaveKeyWithValue("third-party.io/managed", "true"))
+				g.Expect(current.Spec.Template.Spec.InitContainers).To(HaveLen(1))
+				g.Expect(current.Spec.Template.Spec.InitContainers[0].Name).To(Equal("istio-init"))
+				g.Expect(current.Spec.Template.Spec.Containers).To(HaveLen(2))
+				g.Expect(current.Spec.Template.Spec.Volumes).To(ContainElement(HaveField("Name", "istio-envoy")))
+			}, 2*time.Second, interval).Should(Succeed())
+
+			By("switching Workspace podConfig to small_cpu and verifying controller updates apply while third-party fields survive")
+			ws := &kubefloworgv1beta1.Workspace{}
+			Expect(k8sClient.Get(ctx, workspaceKey, ws)).To(Succeed())
+			patch := client.MergeFrom(ws.DeepCopy())
+			ws.Spec.PodTemplate.Options.PodConfig = "small_cpu"
+			Expect(k8sClient.Patch(ctx, ws, patch)).To(Succeed())
+
+			Eventually(func(g Gomega) {
+				current, err := getOwnedStatefulSet()
+				g.Expect(err).NotTo(HaveOccurred())
+				// Controller-managed podConfig metadata updated & stale key removed
+				g.Expect(current.Spec.Template.Labels).To(HaveKeyWithValue("tier", "small"))
+				g.Expect(current.Spec.Template.Labels).NotTo(HaveKey("tiny-only"))
+				g.Expect(current.Spec.Template.Annotations).To(HaveKeyWithValue("tier-ann", "small"))
+				// Third-party injected fields preserved
+				g.Expect(current.Spec.Template.Annotations).To(HaveKeyWithValue("sidecar.istio.io/status", "injected"))
+				g.Expect(current.Spec.Template.Labels).To(HaveKeyWithValue("third-party.io/managed", "true"))
+				g.Expect(current.Spec.Template.Spec.InitContainers).To(ContainElement(HaveField("Name", "istio-init")))
+				g.Expect(current.Spec.Template.Spec.Containers).To(ContainElement(HaveField("Name", "istio-proxy")))
+				g.Expect(current.Spec.Template.Spec.Volumes).To(ContainElement(HaveField("Name", "istio-envoy")))
+				// Main container retains injected env var
+				var mainContainer *corev1.Container
+				for i := range current.Spec.Template.Spec.Containers {
+					if current.Spec.Template.Spec.Containers[i].Name == workspacePodTemplateContainerName {
+						mainContainer = &current.Spec.Template.Spec.Containers[i]
+						break
+					}
+				}
+				g.Expect(mainContainer).NotTo(BeNil())
+				g.Expect(mainContainer.Env).To(ContainElement(corev1.EnvVar{Name: "INJECTED_ENV", Value: "from-webhook"}))
+			}, timeout, interval).Should(Succeed())
 		})
 	})
 })
