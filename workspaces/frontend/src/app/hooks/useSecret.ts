@@ -5,7 +5,8 @@ import { SecretsSecretUpdate, V1SecretType } from '~/generated/data-contracts';
 
 export type SecretKeyValuePair = { key: string } & (
   | { kind: 'unchanged' }
-  | { kind: 'new' | 'replacement'; value: string }
+  | { kind: 'replacement'; value: string }
+  | { kind: 'new'; value: string; rowId: string }
 );
 
 export interface SecretDetails {

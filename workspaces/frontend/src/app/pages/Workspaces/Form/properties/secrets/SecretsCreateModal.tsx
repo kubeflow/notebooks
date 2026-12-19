@@ -20,7 +20,10 @@ import { SecretsSecretData, SecretsSecretListItem, V1SecretType } from '~/genera
 import ThemeAwareFormGroupWrapper from '~/shared/components/ThemeAwareFormGroupWrapper';
 import { ModalErrorFooter } from '~/shared/components/ModalErrorFooter';
 import useSecret, { SecretKeyValuePair } from '~/app/hooks/useSecret';
-import { SecretsDataTable } from '~/app/pages/Workspaces/Form/properties/secrets/SecretsDataTable';
+import {
+  createEmptyKeyValuePair,
+  SecretsDataTable,
+} from '~/app/pages/Workspaces/Form/properties/secrets/SecretsDataTable';
 
 interface SecretsCreateModalProps {
   isOpen: boolean;
@@ -32,8 +35,6 @@ interface SecretsCreateModalProps {
   secretToEdit?: SecretsSecretListItem;
   onSecretUpdated?: (secretName: string) => void;
 }
-
-const EMPTY_KEY_VALUE_PAIR: SecretKeyValuePair = { key: '', kind: 'new', value: '' };
 
 const encodeSecretText = (text: string): string => {
   const bytes = new TextEncoder().encode(text);
@@ -65,7 +66,9 @@ export const SecretsCreateModal: React.FC<SecretsCreateModalProps> = ({
   const isEditMode = !!secretToEdit;
 
   const [secretName, setSecretName] = useState('');
-  const [keyValuePairs, setKeyValuePairs] = useState<SecretKeyValuePair[]>([EMPTY_KEY_VALUE_PAIR]);
+  const [keyValuePairs, setKeyValuePairs] = useState<SecretKeyValuePair[]>(() => [
+    createEmptyKeyValuePair(),
+  ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Only errors returned by the API live in state; validation errors are derived from the form values below
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -165,7 +168,7 @@ export const SecretsCreateModal: React.FC<SecretsCreateModalProps> = ({
 
   const resetForm = useCallback(() => {
     setSecretName('');
-    setKeyValuePairs([EMPTY_KEY_VALUE_PAIR]);
+    setKeyValuePairs([createEmptyKeyValuePair()]);
     setImmutable(false);
     setSubmitError(null);
     setHasAttemptedSubmit(false);
