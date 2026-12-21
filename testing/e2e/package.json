@@ -25,9 +25,9 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "cypress": "^15.21.2",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-cypress": "^7.2.1",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.15",
     "typescript-eslint": "^8.75.0"
   }
