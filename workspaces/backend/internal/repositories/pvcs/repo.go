@@ -39,19 +39,22 @@ import (
 
 var (
 	ErrPVCNotFound      = errors.New("PVC not found")
+	ErrPVCInUse         = errors.New("PVC is referenced by a Workspace")
 	ErrPVCAlreadyExists = errors.New("PVC already exists")
 	ErrPVCNotCanUpdate  = fmt.Errorf("PVC cannot be modified because it is not labeled with %s=true", modelsCommon.LabelCanUpdate)
 )
 
 type PVCRepository struct {
-	cfg    *config.EnvConfig
-	client client.Client
+	cfg       *config.EnvConfig
+	client    client.Client
+	apiReader client.Reader
 }
 
-func NewPVCRepository(cfg *config.EnvConfig, cl client.Client) *PVCRepository {
+func NewPVCRepository(cfg *config.EnvConfig, cl client.Client, apiReader client.Reader) *PVCRepository {
 	return &PVCRepository{
-		cfg:    cfg,
-		client: cl,
+		cfg:       cfg,
+		client:    cl,
+		apiReader: apiReader,
 	}
 }
 
@@ -266,7 +269,7 @@ func (r *PVCRepository) DeletePVC(ctx context.Context, namespace, pvcName string
 			Name:      pvcName,
 		},
 	}
-	if err := r.client.Get(ctx, client.ObjectKey{Namespace: namespace, Name: pvcName}, pvc); err != nil {
+	if err := r.apiReader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: pvcName}, pvc); err != nil {
 		if apierrors.IsNotFound(err) {
 			return ErrPVCNotFound
 		}
@@ -276,15 +279,18 @@ func (r *PVCRepository) DeletePVC(ctx context.Context, namespace, pvcName string
 		return ErrPVCNotCanUpdate
 	}
 
-	//
-	// TODO: consider failing if the PVC is currently in use by a Pod/Workspace
-	//       this may help prevent users putting the PVC into a deleting state,
-	//       which can not be easily undone.
-	//
+	// Check Workspace specifications, including paused Workspaces that have no running Pod.
+	workspaceList := &kubefloworgv1beta1.WorkspaceList{}
+	if err := r.apiReader.List(ctx, workspaceList, client.InNamespace(namespace)); err != nil {
+		return err
+	}
+	if len(buildWorkspaceInfoMap(workspaceList)[pvcName]) > 0 {
+		return ErrPVCInUse
+	}
 
 	// NOTE: if the PVC is in use by a pod, Kubernetes will accept the delete request
 	//       but defer actual deletion until the PVC is no longer mounted (storage object in use protection)
-	if err := r.client.Delete(ctx, pvc); err != nil {
+	if err := r.client.Delete(ctx, pvc, client.Preconditions{UID: &pvc.UID}); err != nil {
 		if apierrors.IsNotFound(err) {
 			return ErrPVCNotFound
 		}
