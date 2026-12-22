@@ -24,7 +24,7 @@ interface IconWithPopoverConfig {
 
 const ICON_WITH_POPOVER_CONFIG: Record<IconWithPopoverType, IconWithPopoverConfig> = {
   restricted: {
-    headerContent: 'Restricted',
+    headerContent: 'Restricted Option',
     defaultMessage: 'This option is restricted.',
     triggerAriaLabel: 'View restricted option information',
     iconAriaLabel: 'Restricted option information',
