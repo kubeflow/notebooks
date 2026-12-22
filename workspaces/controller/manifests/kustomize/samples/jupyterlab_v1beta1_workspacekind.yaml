@@ -59,10 +59,23 @@ spec:
   ##    which WorkspaceKinds, imageConfig values, and podConfig values are visible
   ##    or allowed in a given context
   ##  - the controller does NOT evaluate these rules, it only persists and validates them
+  ##  - rules are evaluated sequentially from top to bottom (first-match-wins semantics)
+  ##  - ALL conditions in `match` must be satisfied for a rule to apply (AND)
+  ##  - `effect` must set at least one of the following:
+  ##     - `ui.hide`:   the value is still returned by the API, but the UI should hide it
+  ##     - `api.hide`:  the value is removed from API responses and can NOT be selected
+  ##     - `api.deny`:  the value is returned, but creating a Workspace with it is rejected, with an optional `denyMessage`
   ## ================================================================
   filterRules:
 
-    ## hide this WorkspaceKind in namespaces labeled 'workspace_team=team_1'
+    ## ----------------------------------------------------------------
+    ## WORKSPACE_KIND scoped filter rules
+    ## ----------------------------------------------------------------
+
+    # filterRule to hide this WorkspaceKind in the UI for namespaces with the name 'example-profile-2'
+    #
+    # NOTE: This makes use of well-known namespace labels:
+    # https://kubernetes.io/docs/reference/labels-annotations-taints/#kubernetes-io-metadata-name
     - scope: WORKSPACE_KIND
       effect:
         ui:
@@ -71,9 +84,81 @@ spec:
         - matchNamespace:
             selector:
               matchExpressions:
-                - key: "workspace_team"
+                ## NOTE: This makes more sense with as an allowlist (NotIn), but for the sake of example it's currently a denylist
+                - key: "kubernetes.io/metadata.name"
                   operator: In
-                  values: ["team_1"]
+                  values: ["example-profile-2"]
+
+    ## ----------------------------------------------------------------
+    ## POD_CONFIG scoped filter rules
+    ## ----------------------------------------------------------------
+
+    # filterRule to deny usage of GPU-based podConfigs when a non-CUDA-based imageConfig was selected
+    - scope: POD_CONFIG
+      effect:
+        ui:
+          hide: true
+        api:
+          deny: true
+          denyMessage:
+            text: "Using an image without CUDA will not make proper use of a GPU-based node."
+      match:
+        - matchImageConfig:
+            selector:
+              matchExpressions:
+                - key: "cuda_version"
+                  operator: DoesNotExist
+        - matchPodConfig:
+            selector:
+              matchExpressions:
+                - key: "gpu"
+                  operator: Exists
+
+    # filterRule to hide podConfigs in namespaces without GPUs
+    - scope: POD_CONFIG
+      effect:
+        ui:
+          hide: true
+        api:
+          deny: true
+          denyMessage:
+            text: "GPUs are not enabled for this namespace, please contact your administrator."
+      match:
+        - matchNamespace:
+            selector:
+              matchExpressions:
+                - key: "nvidia.com/gpu"
+                  operator: NotIn
+                  values: ["true"]
+        - matchPodConfig:
+            selector:
+              matchExpressions:
+                - key: "gpu"
+                  operator: Exists
+
+
+    ## ----------------------------------------------------------------
+    ## IMAGE_CONFIG scoped filter rules
+    ## ----------------------------------------------------------------
+
+    # filterRule to hide CUDA-based imageConfigs in namespaces without GPUs
+    - scope: IMAGE_CONFIG
+      effect:
+        ui:
+          hide: true
+      match:
+        - matchNamespace:
+            selector:
+              matchExpressions:
+                - key: "nvidia.com/gpu"
+                  operator: NotIn
+                  values: ["true"]
+        - matchImageConfig:
+            selector:
+              matchExpressions:
+                - key: "cuda_version"
+                  operator: Exists
+
 
   ## ================================================================
   ## ACTIVITY RULES
