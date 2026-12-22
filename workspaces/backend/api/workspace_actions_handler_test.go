@@ -429,6 +429,55 @@ var _ = Describe("Workspace Actions Handler", func() {
 			Expect(rs.StatusCode).To(Equal(http.StatusUnsupportedMediaType), descUnexpectedHTTPStatus, rr.Body.String())
 		})
 
+		It("should return 401 before parsing the body when no authentication is provided", func() {
+			By("creating the HTTP request with a malformed body")
+			path := strings.Replace(constants.PauseWorkspacePath, ":"+constants.NamespacePathParam, namespaceName1, 1)
+			path = strings.Replace(path, ":"+constants.ResourceNamePathParam, workspaceName1, 1)
+			req, err := http.NewRequest(http.MethodPost, path, strings.NewReader(`{"data":`))
+			Expect(err).NotTo(HaveOccurred())
+
+			By("setting the Content-Type header without auth headers")
+			req.Header.Set("Content-Type", "application/json")
+
+			By("executing PauseActionWorkspaceHandler")
+			ps := httprouter.Params{
+				httprouter.Param{Key: constants.NamespacePathParam, Value: namespaceName1},
+				httprouter.Param{Key: constants.ResourceNamePathParam, Value: workspaceName1},
+			}
+			rr := httptest.NewRecorder()
+			a.PauseActionWorkspaceHandler(rr, req, ps)
+			rs := rr.Result()
+			defer rs.Body.Close()
+
+			By("verifying the HTTP response status code")
+			Expect(rs.StatusCode).To(Equal(http.StatusUnauthorized), descUnexpectedHTTPStatus, rr.Body.String())
+		})
+
+		It("should return 403 before parsing the body when the user lacks permission", func() {
+			By("creating the HTTP request with a malformed body")
+			path := strings.Replace(constants.PauseWorkspacePath, ":"+constants.NamespacePathParam, namespaceName1, 1)
+			path = strings.Replace(path, ":"+constants.ResourceNamePathParam, workspaceName1, 1)
+			req, err := http.NewRequest(http.MethodPost, path, strings.NewReader(`{"data":`))
+			Expect(err).NotTo(HaveOccurred())
+
+			By("setting the auth headers for a user without permissions")
+			req.Header.Set(userIdHeader, "unprivileged-user")
+			req.Header.Set("Content-Type", "application/json")
+
+			By("executing PauseActionWorkspaceHandler")
+			ps := httprouter.Params{
+				httprouter.Param{Key: constants.NamespacePathParam, Value: namespaceName1},
+				httprouter.Param{Key: constants.ResourceNamePathParam, Value: workspaceName1},
+			}
+			rr := httptest.NewRecorder()
+			a.PauseActionWorkspaceHandler(rr, req, ps)
+			rs := rr.Result()
+			defer rs.Body.Close()
+
+			By("verifying the HTTP response status code")
+			Expect(rs.StatusCode).To(Equal(http.StatusForbidden), descUnexpectedHTTPStatus, rr.Body.String())
+		})
+
 		// This test highlights that when the pause API receives a payload of {"data":{}},
 		// the zero value for the 'Paused' field (false) is used. This is equivalent to
 		// explicitly setting "paused": false. This test case is included to make the behavior

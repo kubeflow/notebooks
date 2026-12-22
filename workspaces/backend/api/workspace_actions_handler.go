@@ -69,6 +69,15 @@ func (a *App) PauseActionWorkspaceHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// =========================== AUTH ===========================
+	authPolicies := []*auth.ResourcePolicy{
+		auth.NewResourcePolicy(auth.VerbUpdate, auth.Workspaces, auth.ResourcePolicyResourceMeta{Namespace: namespace, Name: workspaceName}),
+	}
+	if _, ok := a.requireAuth(w, r, authPolicies); !ok {
+		return
+	}
+	// ============================================================
+
 	if success := a.ValidateContentType(w, r, constants.MediaTypeJson); !success {
 		return
 	}
@@ -98,15 +107,6 @@ func (a *App) PauseActionWorkspaceHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	workspaceActionPause := bodyEnvelope.Data
-
-	// =========================== AUTH ===========================
-	authPolicies := []*auth.ResourcePolicy{
-		auth.NewResourcePolicy(auth.VerbUpdate, auth.Workspaces, auth.ResourcePolicyResourceMeta{Namespace: namespace, Name: workspaceName}),
-	}
-	if _, ok := a.requireAuth(w, r, authPolicies); !ok {
-		return
-	}
-	// ============================================================
 
 	workspaceActionPauseState, err := a.repositories.Workspace.HandlePauseAction(r.Context(), namespace, workspaceName, workspaceActionPause)
 	if err != nil {
