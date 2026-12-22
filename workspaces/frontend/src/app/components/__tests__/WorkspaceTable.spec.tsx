@@ -10,6 +10,9 @@ import {
   buildMockWorkspaceWithActivityWarning,
   buildMockWorkspaceWithActivityCritical,
   buildMockWorkspaceNoActivityRules,
+  buildMockPodTemplate,
+  buildPodTemplateOptions,
+  buildMockPodConfig,
 } from '~/shared/mock/mockBuilder';
 
 jest.mock('~/app/hooks/useWorkspaceKinds', () => ({
@@ -758,5 +761,50 @@ describe('WorkspaceTable name filter', () => {
     await user.type(screen.getByPlaceholderText('Filter by name'), '\\n');
 
     expect(screen.queryByTestId('workspace-name')).not.toBeInTheDocument();
+  });
+});
+
+describe('WorkspaceTable GPU column sorting', () => {
+  const buildWorkspaceWithGpu = (name: string, gpu?: string) =>
+    buildMockWorkspace({
+      name,
+      podTemplate: buildMockPodTemplate({
+        options: buildPodTemplateOptions({
+          podConfig: buildMockPodConfig({
+            current: {
+              id: 'gpu-config',
+              displayName: 'GPU config',
+              description: 'A pod config with GPUs',
+              labels: gpu === undefined ? [] : [{ key: 'gpu', value: gpu }],
+            },
+          }),
+        }),
+      }),
+    });
+
+  const getVisibleGpuCounts = () =>
+    screen.getAllByTestId('workspace-gpu').map((el) => el.textContent);
+
+  it('orders GPU counts by magnitude', async () => {
+    const user = userEvent.setup();
+    const workspaces = [
+      buildWorkspaceWithGpu('workspace-two', '2'),
+      buildWorkspaceWithGpu('workspace-ten', '10'),
+      buildWorkspaceWithGpu('workspace-none'),
+      buildWorkspaceWithGpu('workspace-one', '1'),
+    ];
+
+    render(
+      <WorkspaceTable
+        workspaces={workspaces}
+        refreshWorkspaces={jest.fn()}
+        rowActions={() => []}
+      />,
+    );
+
+    const table = within(screen.getByTestId('workspaces-table'));
+    await user.click(table.getByRole('button', { name: /^gpu$/i }));
+
+    expect(getVisibleGpuCounts()).toEqual(['-', '1', '2', '10']);
   });
 });

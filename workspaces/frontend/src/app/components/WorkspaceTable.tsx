@@ -45,8 +45,10 @@ import { WorkspaceConnectAction } from '~/app/pages/Workspaces/WorkspaceConnectA
 import WorkspaceKindImage from '~/app/components/WorkspaceKindImage';
 import ImageFallback from '~/shared/components/ImageFallback';
 import {
+  extractResourceValue,
   formatResourceFromWorkspace,
   formatWorkspaceIdleState,
+  parseResourceValue,
   extractWorkspaceStateColor,
   normalizeWorkspaceState,
   WORKSPACE_STATE_COLORS,
@@ -139,6 +141,15 @@ const ACTIVITY_WARNING_ICONS: Record<ActivityWarningLevel, React.ReactNode> = {
     />
   ),
   [ActivityWarningLevel.None]: null,
+};
+
+const getGpuSortValue = (workspace: WorkspacesWorkspaceListItem): number => {
+  const rawGpu = extractResourceValue(workspace, 'gpu');
+  if (rawGpu === undefined) {
+    return -1;
+  }
+  const [gpuCount] = parseResourceValue(rawGpu, 'gpu');
+  return gpuCount ?? -1;
 };
 
 const LastActivityCell: React.FC<{ workspace: WorkspacesWorkspaceListItem }> = ({ workspace }) => {
@@ -282,7 +293,7 @@ const WorkspaceTable = React.forwardRef<WorkspaceTableRef, WorkspaceTableProps>(
       image: workspace.podTemplate.options.imageConfig.current.displayName,
       podConfig: workspace.podTemplate.options.podConfig.current.displayName,
       state: workspace.state,
-      gpu: formatResourceFromWorkspace(workspace, 'gpu'),
+      gpu: getGpuSortValue(workspace),
       idleGpu: formatWorkspaceIdleState(workspace),
       lastActivity: workspace.activity.lastActivity,
     });
