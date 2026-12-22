@@ -147,6 +147,12 @@ class CreateWorkspace extends WorkspaceForm {
   }
 
   attachHomeVolume(pvcName: string): void {
+    // A default volume is offered when a storage class is usable; remove it first.
+    cy.get('body').then(($body) => {
+      if ($body.find('[data-testid="remove-home-volume"]').length) {
+        cy.findByTestId('remove-home-volume').click();
+      }
+    });
     cy.findByTestId('attach-existing-volume-button').click();
     volumesAttachModal.selectPVC(pvcName);
     volumesAttachModal.clickAttach();

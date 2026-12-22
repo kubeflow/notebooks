@@ -35,6 +35,7 @@ import usePodTemplateOptionsListValues from '~/app/hooks/usePodTemplateOptionsLi
 import useWorkspaceFormData from '~/app/hooks/useWorkspaceFormData';
 import useWorkspaceKinds from '~/app/hooks/useWorkspaceKinds';
 import { useRedirectConfirmation } from '~/app/hooks/useRedirectConfirmation';
+import useStorageClasses from '~/app/hooks/useStorageClasses';
 import { useTypedNavigate } from '~/app/routerHelper';
 import {
   ApiErrorEnvelope,
@@ -52,6 +53,11 @@ import { WorkspaceFormSummaryPanel } from '~/app/pages/Workspaces/Form/Workspace
 import { WorkspaceFormRedirectConfirmModal } from '~/app/pages/Workspaces/Form/WorkspaceFormRedirectConfirmModal';
 import { generateResourceName, validateDisplayName, validateName } from './helpers';
 import { resolveContextualDefaultId } from './utils/filterDefaults';
+import {
+  buildDefaultHomeVolume,
+  getDefaultHomeVolumeName,
+  getNewVolumeError,
+} from './utils/defaultHomeVolume';
 
 enum WorkspaceFormSteps {
   KindSelection,
@@ -245,6 +251,45 @@ const WorkspaceForm: React.FC = () => {
     setData,
   ]);
 
+  // Offer a default home volume once per kind selection, so a removed one stays removed.
+  const { storageClasses } = useStorageClasses(namespace);
+  const isDefaultVolumeOfferedRef = useRef(false);
+  useEffect(() => {
+    const storageClass = storageClasses.find((sc) => sc.canUse);
+    if (mode !== 'create' || !data.kind || !storageClass || isDefaultVolumeOfferedRef.current) {
+      return;
+    }
+    isDefaultVolumeOfferedRef.current = true;
+    if (data.properties.homeVolume) {
+      return;
+    }
+    setData('properties', {
+      ...data.properties,
+      homeVolume: buildDefaultHomeVolume(
+        data.properties.name,
+        storageClass.name,
+        data.kind.podTemplate.volumeMountPaths.home,
+      ),
+    });
+  }, [mode, data.kind, data.properties, storageClasses, setData]);
+
+  // The default volume name follows the workspace name until the user edits it.
+  useEffect(() => {
+    const { homeVolume, name } = data.properties;
+    if (!homeVolume?.newPvc || homeVolume.newPvc.isNameCustom) {
+      return;
+    }
+    const pvcName = getDefaultHomeVolumeName(name);
+    if (homeVolume.pvcName !== pvcName) {
+      setData('properties', { ...data.properties, homeVolume: { ...homeVolume, pvcName } });
+    }
+  }, [data.properties, setData]);
+
+  const isHomeVolumeValid = useMemo(() => {
+    const { homeVolume, volumes } = data.properties;
+    return !!homeVolume && !getNewVolumeError(homeVolume, new Set(volumes.map((v) => v.pvcName)));
+  }, [data.properties]);
+
   const onDisplayNameChange = useCallback(
     (value: string) => {
       setDisplayNameError(validateDisplayName(value));
@@ -315,7 +360,7 @@ const WorkspaceForm: React.FC = () => {
             !displayNameError &&
             !!data.properties.name.trim() &&
             !resourceNameError &&
-            !!data.properties.homeVolume
+            isHomeVolumeValid
           );
         case WorkspaceFormSteps.Summary:
           return (
@@ -326,7 +371,7 @@ const WorkspaceForm: React.FC = () => {
             !displayNameError &&
             !!data.properties.name.trim() &&
             !resourceNameError &&
-            !!data.properties.homeVolume
+            isHomeVolumeValid
           );
         default:
           return false;
@@ -338,7 +383,7 @@ const WorkspaceForm: React.FC = () => {
       data.podConfig,
       data.properties.displayName,
       data.properties.name,
-      data.properties.homeVolume,
+      isHomeVolumeValid,
       displayNameError,
       resourceNameError,
     ],
@@ -378,6 +423,7 @@ const WorkspaceForm: React.FC = () => {
       if (mode === 'create') {
         autoSelectedPodConfigRef.current = undefined;
         userSelectedHiddenPodConfigRef.current = undefined;
+        isDefaultVolumeOfferedRef.current = false;
 
         resetData();
         setData('kind', kind);
