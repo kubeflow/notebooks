@@ -8,6 +8,19 @@ spec:
   hosts:
   - '*'
   http:
+  # The backend API route must come first: the backend's own VirtualService
+  # matches the same prefix, but Istio merges VirtualServices on a shared
+  # gateway in creation order, so /workspaces/ could otherwise catch API calls.
+  - match:
+    - uri:
+        prefix: /workspaces/api/
+    rewrite:
+      uri: /api/
+    route:
+    - destination:
+        host: workspaces-backend.kubeflow-workspaces.svc.cluster.local
+        port:
+          number: 4000
   - match:
     - uri:
         prefix: /workspaces/
