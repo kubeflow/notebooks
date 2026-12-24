@@ -49,6 +49,8 @@ export const MEMORY_UNITS_FOR_PARSING: UnitOption[] = [
   { name: 'GiB', unit: 'Gi', weight: 1024 ** 3 },
   { name: 'MB', unit: 'M', weight: 1000 ** 2 },
   { name: 'MiB', unit: 'Mi', weight: 1024 ** 2 },
+  // Kubernetes spells the decimal kilo suffix with a lowercase 'k'.
+  { name: 'KB', unit: 'k', weight: 1000 },
   { name: 'KB', unit: 'K', weight: 1000 },
   { name: 'KiB', unit: 'Ki', weight: 1024 },
   { name: 'B', unit: '', weight: 1 },

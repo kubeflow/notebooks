@@ -61,6 +61,15 @@ export const formatResourceValue = (v: string | undefined, resourceType?: Resour
     return v;
   }
 
+  if (resourceType !== 'cpu') {
+    try {
+      // Strict parsing fails on a unit we don't know, instead of falling back to the first one.
+      splitValueUnit(v, RESOURCE_UNIT_CONFIG[resourceType], true);
+    } catch {
+      return v;
+    }
+  }
+
   const [value, unit] = parseResourceValue(v, resourceType);
   return `${value ?? ''} ${unit?.name || ''}`.trim();
 };
