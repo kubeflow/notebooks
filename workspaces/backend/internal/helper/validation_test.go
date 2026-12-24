@@ -17,6 +17,8 @@ limitations under the License.
 package helper
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -853,6 +855,26 @@ var _ = Describe("Validation Helper Functions", func() {
 				tc.validate(causes)
 			})
 		}
+	})
+
+	Describe("IsQuotaExceededError", func() {
+		pvcResource := schema.GroupResource{Resource: "persistentvolumeclaims"}
+
+		It("should return true when a ResourceQuota is exceeded", func() {
+			err := apierrors.NewForbidden(pvcResource, "my-pvc", errors.New(
+				"exceeded quota: my-quota, requested: requests.storage=10Gi, used: requests.storage=0, limited: requests.storage=5Gi",
+			))
+			Expect(IsQuotaExceededError(err)).To(BeTrue())
+			Expect(IsQuotaExceededError(fmt.Errorf("wrapped: %w", err))).To(BeTrue())
+		})
+
+		It("should return false for other errors", func() {
+			Expect(IsQuotaExceededError(nil)).To(BeFalse())
+			Expect(IsQuotaExceededError(errors.New("exceeded quota: my-quota"))).To(BeFalse())
+			Expect(IsQuotaExceededError(apierrors.NewForbidden(pvcResource, "", errors.New(
+				`User "backend" cannot create resource "persistentvolumeclaims" in API group "" in the namespace "ns"`,
+			)))).To(BeFalse())
+		})
 	})
 
 	Describe("ValidateFieldIsPositiveInt64", func() {

@@ -225,6 +225,10 @@ func (a *App) CreateSecretHandler(w http.ResponseWriter, r *http.Request, ps htt
 			a.failedValidationResponse(w, r, errMsgKubernetesValidation, nil, causes)
 			return
 		}
+		if helper.IsQuotaExceededError(err) {
+			a.policyDeniedResponse(w, r, err.Error())
+			return
+		}
 
 		a.serverErrorResponse(w, r, fmt.Errorf("error creating secret: %w", err))
 		return
