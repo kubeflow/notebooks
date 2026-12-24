@@ -35,34 +35,43 @@ class WorkspacesPage {
     // No escaping needed: Workspace names are DNS-1123 labels.
     return this.findTable().find(`tr[data-resource-name="${name}"]`);
   }
+
   findState(name: string): Cypress.Chainable<JQuery<HTMLElement>> {
     return this.findRow(name).findByTestId('state-label');
   }
 
   findStopButton(name: string): Cypress.Chainable<JQuery<HTMLElement>> {
-    return cy.findByTestId(`stop${name}`);
+    return this.findRow(name).findByRole('button', { name: 'stop workspace' });
   }
 
   findStartButton(name: string): Cypress.Chainable<JQuery<HTMLElement>> {
-    return cy.findByTestId(`start${name}`);
+    return this.findRow(name).findByRole('button', { name: 'start workspace' });
+  }
+
+  findStopModal(): Cypress.Chainable<JQuery<HTMLElement>> {
+    return cy.findByTestId('stop-modal');
   }
 
   /** Stops a running Workspace through its row button and confirmation modal. */
   stopWorkspace(name: string): void {
     this.findStopButton(name).click();
-    cy.findByTestId('stop-modal').within(() => {
+    this.findStopModal().within(() => {
       cy.findByTestId('stop-button').click();
     });
-    cy.findByTestId('stop-modal').should('not.exist');
+    this.findStopModal().should('not.exist');
+  }
+
+  findStartModal(): Cypress.Chainable<JQuery<HTMLElement>> {
+    return cy.findByTestId('start-modal');
   }
 
   /** Starts a paused Workspace through its row button and confirmation modal. */
   startWorkspace(name: string): void {
     this.findStartButton(name).click();
-    cy.findByTestId('start-modal').within(() => {
+    this.findStartModal().within(() => {
       cy.findByTestId('start-button').click();
     });
-    cy.findByTestId('start-modal').should('not.exist');
+    this.findStartModal().should('not.exist');
   }
 
   findDeleteModal(): Cypress.Chainable<JQuery<HTMLElement>> {
