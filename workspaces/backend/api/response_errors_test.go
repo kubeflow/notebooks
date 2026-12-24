@@ -24,14 +24,28 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/julienschmidt/httprouter"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	"github.com/kubeflow/notebooks/workspaces/backend/api/constants"
+	"github.com/kubeflow/notebooks/workspaces/backend/internal/auth"
+	"github.com/kubeflow/notebooks/workspaces/backend/internal/config"
+	"github.com/kubeflow/notebooks/workspaces/backend/internal/helper"
+	commonModels "github.com/kubeflow/notebooks/workspaces/backend/internal/models/common"
 )
 
 var _ = Describe("Error Response Functions", func() {
@@ -56,6 +70,77 @@ var _ = Describe("Error Response Functions", func() {
 		app = &App{}
 		w = httptest.NewRecorder()
 		r = httptest.NewRequest(testRequestMethod, testRequestPath, http.NoBody)
+	})
+
+	Describe("create handlers when the Kubernetes API server returns a Forbidden error", func() {
+		const (
+			testNamespace     = "test-ns"
+			testStorageClass  = "standard"
+			testWorkspaceKind = "jupyterlab"
+			quotaMsg          = "exceeded quota: test-quota, requested: requests.storage=10Gi, used: requests.storage=0, limited: requests.storage=5Gi"
+			rbacMsg           = `User "backend" cannot create resource "persistentvolumeclaims"`
+		)
+
+		// executeCreate calls a create handler of an app whose Kubernetes client fails to create with the given reason.
+		executeCreate := func(handler func(*App, http.ResponseWriter, *http.Request, httprouter.Params), body string, reason string) *HTTPError {
+			scheme, err := helper.BuildScheme()
+			Expect(err).NotTo(HaveOccurred())
+
+			k8sClient := fake.NewClientBuilder().
+				WithScheme(scheme).
+				WithObjects(
+					&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
+					&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{
+						Name:   testStorageClass,
+						Labels: map[string]string{commonModels.LabelCanUse: "true"},
+					}},
+					NewExampleWorkspaceKind(testWorkspaceKind),
+				).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+						return apierrors.NewForbidden(schema.GroupResource{Resource: "test"}, obj.GetName(), errors.New(reason))
+					},
+				}).
+				Build()
+
+			reqAuthN, err := auth.NewRequestAuthenticator(userIdHeader, userIdPrefix, groupsHeader)
+			Expect(err).NotTo(HaveOccurred())
+			reqAuthZ := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
+				return authorizer.DecisionAllow, "", nil
+			})
+			app, err = NewApp(&config.EnvConfig{}, slog.New(slog.DiscardHandler), k8sClient, k8sClient, scheme, reqAuthN, reqAuthZ, nil)
+			Expect(err).NotTo(HaveOccurred())
+
+			r = httptest.NewRequest(http.MethodPost, testRequestPath, strings.NewReader(body))
+			r.Header.Set("Content-Type", constants.MediaTypeJson)
+			r.Header.Set(userIdHeader, adminUser)
+			handler(app, w, r, httprouter.Params{{Key: constants.NamespacePathParam, Value: testNamespace}})
+
+			var envelope ErrorEnvelope
+			Expect(json.Unmarshal(w.Body.Bytes(), &envelope)).To(Succeed())
+			Expect(envelope.Error).NotTo(BeNil())
+			Expect(envelope.Error.Code).To(Equal(strconv.Itoa(w.Code)))
+			return envelope.Error
+		}
+
+		DescribeTable("should only return the reason if a ResourceQuota is exceeded",
+			func(handler func(*App, http.ResponseWriter, *http.Request, httprouter.Params), body string) {
+				httpError := executeCreate(handler, body, quotaMsg)
+				Expect(httpError.Code).To(Equal("403"))
+				Expect(httpError.Message).To(ContainSubstring(quotaMsg))
+
+				w = httptest.NewRecorder()
+				httpError = executeCreate(handler, body, rbacMsg)
+				Expect(httpError.Code).To(Equal("500"))
+				Expect(httpError.Message).NotTo(ContainSubstring(rbacMsg))
+			},
+			Entry("PVC", (*App).CreatePVCHandler,
+				`{"data": {"name": "test", "accessModes": ["ReadWriteOnce"], "storageClassName": "standard", "requests": {"storage": "10Gi"}}}`),
+			Entry("Secret", (*App).CreateSecretHandler,
+				`{"data": {"name": "test", "type": "Opaque", "contents": {}}}`),
+			Entry("Workspace", (*App).CreateWorkspaceHandler,
+				`{"data": {"name": "test", "kind": "jupyterlab", "podTemplate": {"options": {"imageConfig": "jupyterlab_scipy_180", "podConfig": "tiny_cpu"}}}}`),
+		)
 	})
 
 	Describe("serverErrorResponse", func() {
