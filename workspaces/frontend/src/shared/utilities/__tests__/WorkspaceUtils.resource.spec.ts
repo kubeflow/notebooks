@@ -45,4 +45,20 @@ describe('formatResourceValue', () => {
   it('returns a placeholder when the value is missing', () => {
     expect(formatResourceValue(undefined, 'cpu')).toBe('-');
   });
+
+  it('formats memory values that use the Kubernetes kilo suffix', () => {
+    expect(formatResourceValue('512k', 'memory')).toBe('512 KB');
+  });
+
+  it('continues to format existing memory units', () => {
+    expect(formatResourceValue('128Mi', 'memory')).toBe('128 MiB');
+    expect(formatResourceValue('1G', 'memory')).toBe('1 GB');
+    expect(formatResourceValue('83536Ki', 'memory')).toBe('83536 KiB');
+    expect(formatResourceValue('1048576', 'memory')).toBe('1048576 B');
+  });
+
+  it('shows the raw value instead of guessing a unit it does not recognize', () => {
+    expect(formatResourceValue('1e9', 'memory')).toBe('1e9');
+    expect(formatResourceValue('10Xi', 'memory')).toBe('10Xi');
+  });
 });

@@ -44,6 +44,19 @@ describe('splitValueUnit', () => {
   });
 });
 
+describe('memory values with the Kubernetes kilo suffix', () => {
+  it('parses a lowercase k as 1000 bytes', () => {
+    const [value, unit] = splitValueUnit('512k', MEMORY_UNITS_FOR_PARSING);
+    expect(value).toBe(512);
+    expect(unit.weight).toBe(1000);
+  });
+  it('compares k values against other memory units', () => {
+    expect(isMemoryResourceEqual('1000k', '1M')).toBe(true);
+    expect(isMemoryLimitLarger('512k', '1Mi')).toBe(true);
+    expect(isMemoryLimitLarger('1Mi', '512k')).toBe(false);
+  });
+});
+
 describe('convertToUnit', () => {
   const options = MEMORY_UNITS_FOR_PARSING;
   it('should correctly convert a number without units', () => {
