@@ -286,27 +286,13 @@ export const WorkspaceKindForm: React.FC = () => {
         notification.success(
           `Workspace kind '${createResult.result.data.name}' created successfully`,
         );
-      } else if (activeTabKey === YAML_TAB_KEY) {
-        const parsed = yaml.load(editYamlValue);
-        if (!isValidWorkspaceKindUpdate(parsed)) {
-          throw new Error(
-            'Invalid WorkspaceKind update structure: must include revision, spawner, and podTemplate',
-          );
-        }
-        const updateResult = await safeApiCall(() =>
-          api.workspaceKinds.updateWorkspaceKind(routeParams?.kind || '', {
-            data: parsed as WorkspacekindsWorkspaceKindUpdate,
-          }),
-        );
-        if (!updateResult.ok) {
-          throw updateResult.errorEnvelope;
-        }
-        notification.success(`Workspace kind '${routeParams?.kind || ''}' updated successfully`);
       } else {
+        const update =
+          activeTabKey === YAML_TAB_KEY
+            ? (yaml.load(editYamlValue) as WorkspacekindsWorkspaceKindUpdate)
+            : convertFormDataToUpdate(data, lastApiObjectRef.current!);
         const updateResult = await safeApiCall(() =>
-          api.workspaceKinds.updateWorkspaceKind(routeParams?.kind || '', {
-            data: convertFormDataToUpdate(data, lastApiObjectRef.current!),
-          }),
+          api.workspaceKinds.updateWorkspaceKind(routeParams?.kind || '', { data: update }),
         );
         if (!updateResult.ok) {
           throw updateResult.errorEnvelope;
@@ -363,7 +349,10 @@ export const WorkspaceKindForm: React.FC = () => {
 
   const hasChanges = useMemo(() => {
     if (mode === 'edit' && activeTabKey === YAML_TAB_KEY) {
-      return editYamlValue !== originalYaml;
+      return (
+        editYamlValue !== originalYaml ||
+        (originalFormData !== null && !isEqual(data, originalFormData))
+      );
     }
     return originalFormData !== null && !isEqual(data, originalFormData);
   }, [mode, activeTabKey, editYamlValue, originalYaml, data, originalFormData]);
@@ -500,6 +489,7 @@ export const WorkspaceKindForm: React.FC = () => {
                     </StackItem>
                     <StackItem>
                       <WorkspaceKindFormPodTemplate
+                        images={data.imageConfig.values ?? []}
                         podTemplate={data.podTemplate}
                         updatePodTemplate={(podTemplate) => {
                           setData('podTemplate', podTemplate);

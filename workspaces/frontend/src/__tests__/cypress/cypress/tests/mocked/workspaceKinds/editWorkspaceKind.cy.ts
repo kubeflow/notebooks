@@ -1840,6 +1840,167 @@ describe('Edit workspace kind', () => {
       editWorkspaceKind.typePortNumber(index, port);
     };
 
+    it('submits non-empty declaration values verbatim and displays API field errors', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      const index = buildMockWorkspaceKindUpdate(mockWorkspaceKind).podTemplate.ports.length;
+      const field = `spec.podTemplate.ports[${index}].id`;
+      const message = 'Port ID does not match the required format';
+      cy.interceptApi(
+        'PUT /api/:apiVersion/workspacekinds/:kind',
+        { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+        {
+          error: {
+            code: '422',
+            message: 'request body was invalid',
+            cause: {
+              validation_errors: [{ field, message, type: FieldErrorType.ErrorTypeInvalid }],
+            },
+          },
+        },
+      ).as('invalidDeclaration');
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      editWorkspaceKind.expandPodTemplateSection();
+      cy.findByRole('button', { name: 'Add port declaration' }).click();
+      editWorkspaceKind.findPortDeclarationField(index, 'id').type(' Invalid ID ');
+      editWorkspaceKind.findPortDeclarationField(index, 'name').type('X');
+      cy.findByRole('button', { name: 'Apply port declaration' }).click();
+      editWorkspaceKind.clickSubmit();
+      cy.wait('@invalidDeclaration').then(({ request }) => {
+        expect(request.body.data.podTemplate.ports[index]).to.include({
+          id: ' Invalid ID ',
+          defaultDisplayName: 'X',
+        });
+      });
+      editWorkspaceKind.assertErrorToastContainsListItem(`${field}: ${message}`);
+    });
+
+    it('saves a new declaration and image assignment across both tabs and reopening', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      const update = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
+      update.podTemplate.ports[0].httpProxy = { removePathPrefix: true };
+      cy.interceptApi(
+        'GET /api/:apiVersion/workspacekinds/:kind',
+        { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+        mockModArchResponse(update),
+      ).as('getWorkspaceKind');
+      interceptUpdate(mockWorkspaceKind.name, update);
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      editWorkspaceKind.expandPodTemplateSection();
+      editWorkspaceKind.assertPortDeclarationsTable(update.podTemplate.ports.length);
+      editWorkspaceKind.findPortDeclarationField(0, 'name').should('not.exist');
+      cy.findByRole('button', { name: 'Edit port declaration http' }).click();
+      editWorkspaceKind.findPortDeclarationField(0, 'name').clear().type('Discarded name');
+      cy.findByRole('button', { name: 'Cancel port declaration edit' }).click();
+      cy.findByRole('button', { name: 'Edit port declaration http' }).click();
+      editWorkspaceKind
+        .findPortDeclarationField(0, 'name')
+        .should('have.value', 'HTTP')
+        .clear()
+        .type('Web UI');
+      cy.findByRole('button', { name: 'Apply port declaration' }).click();
+      cy.findByRole('button', { name: 'Add port declaration' }).click();
+      const index = update.podTemplate.ports.length;
+      editWorkspaceKind.assertPortDeclarationsTable(index + 1);
+      editWorkspaceKind.findPortDeclarationField(index, 'id').type('discarded{esc}');
+      editWorkspaceKind.assertPortDeclarationsTable(index);
+      cy.findByRole('button', { name: 'Add port declaration' }).click();
+      editWorkspaceKind
+        .findPortDeclarationField(index, 'id')
+        .should('have.value', '')
+        .type('metrics');
+      editWorkspaceKind.findPortDeclarationField(index, 'name').type('Metrics{enter}');
+      editWorkspaceKind.findPortDeclarationField(index, 'name').should('not.exist');
+      openFirstImage();
+      addPort(1, 'metrics', '9090');
+      editWorkspaceKind.submitImageModal();
+      editWorkspaceKind.clickYamlTab();
+      editWorkspaceKind.clickFormTab();
+      editWorkspaceKind.expandPodTemplateSection();
+      cy.findByRole('cell', { name: 'metrics' }).should('exist');
+      editWorkspaceKind.clickYamlTab();
+      editWorkspaceKind.clickSubmit();
+      cy.wait('@updateWorkspaceKind').then(({ request }) => {
+        const saved = request.body.data;
+        expect(saved.podTemplate.ports[0]).to.deep.equal({
+          ...update.podTemplate.ports[0],
+          defaultDisplayName: 'Web UI',
+        });
+        expect(saved.podTemplate.ports[index]).to.deep.equal({
+          id: 'metrics',
+          defaultDisplayName: 'Metrics',
+          protocol: 'HTTP',
+        });
+        expect(saved.podTemplate.options.imageConfig.values[0].spec.ports[1]).to.deep.equal({
+          id: 'metrics',
+          port: 9090,
+        });
+        cy.interceptApi(
+          'GET /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+          mockModArchResponse(saved),
+        ).as('getSaved');
+      });
+      editWorkspaceKind.visit(mockWorkspaceKind.name);
+      cy.wait('@getSaved');
+      editWorkspaceKind.expandPodTemplateSection();
+      cy.findByRole('cell', { name: 'Metrics' }).should('exist');
+      openFirstImage();
+      editWorkspaceKind.assertPortIdCell(1, 'metrics');
+      editWorkspaceKind.assertPortNumberCell(1, '9090');
+    });
+
+    for (const tab of ['Form', 'YAML']) {
+      it(`submits the applied draft from ${tab} without revalidating declarations`, () => {
+        const { mockWorkspaceKind } = setupEditWorkspaceKind();
+        const update = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
+        update.podTemplate.ports[0].defaultDisplayName = '';
+        cy.interceptApi(
+          'GET /api/:apiVersion/workspacekinds/:kind',
+          { path: { apiVersion: NOTEBOOKS_API_VERSION, kind: mockWorkspaceKind.name } },
+          mockModArchResponse(update),
+        ).as('getWorkspaceKind');
+        interceptUpdate(mockWorkspaceKind.name, update);
+        visitEditWorkspaceKind(mockWorkspaceKind.name);
+        editWorkspaceKind.expandPropertiesSection();
+        editWorkspaceKind.typeDescription('Updated description');
+        if (tab === 'YAML') {
+          editWorkspaceKind.clickYamlTab();
+        }
+        editWorkspaceKind.clickSubmit();
+        cy.wait('@updateWorkspaceKind')
+          .its('request.body.data.podTemplate.ports')
+          .should('deep.equal', update.podTemplate.ports);
+      });
+    }
+
+    it('validates new declarations on Apply and referenced IDs on rename and removal', () => {
+      const { mockWorkspaceKind } = setupEditWorkspaceKind();
+      const update = buildMockWorkspaceKindUpdate(mockWorkspaceKind);
+      const index = update.podTemplate.ports.length;
+      const referenceError = `Image "${update.podTemplate.options.imageConfig.values[0].id}" still uses port "http". Update its port assignment first.`;
+      visitEditWorkspaceKind(mockWorkspaceKind.name);
+      editWorkspaceKind.expandPodTemplateSection();
+      cy.findByRole('button', { name: 'Add port declaration' }).click();
+      cy.findByRole('button', { name: 'Apply port declaration' }).click();
+      cy.contains('Default display name is required.').should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(index, 'name').type('Metrics');
+      editWorkspaceKind.findPortDeclarationField(index, 'id').type('http{enter}');
+      cy.contains('ID "http" is already declared.').should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(index, 'id').clear().type('metrics{enter}');
+      cy.findByRole('button', { name: 'Remove port declaration metrics' }).click();
+      editWorkspaceKind.assertPortDeclarationsTable(index);
+      cy.findByRole('button', { name: 'Remove port declaration http' }).click();
+      cy.contains(referenceError).should('be.visible');
+      editWorkspaceKind.assertPortDeclarationsTable(index);
+      cy.findByRole('button', { name: 'Edit port declaration http' }).click();
+      editWorkspaceKind.findPortDeclarationField(0, 'id').clear().type('web{enter}');
+      cy.contains(referenceError).should('be.visible');
+      editWorkspaceKind.findPortDeclarationField(0, 'id').should('have.value', 'web');
+      cy.findByRole('button', { name: 'Cancel port declaration edit' }).click();
+      cy.contains(referenceError).should('not.exist');
+      cy.findByRole('button', { name: 'Edit port declaration http' }).should('be.visible');
+    });
+
     it('adds, edits and removes ports, then shows the saved ports on the next visit', () => {
       const { mockWorkspaceKind } = setupEditWorkspaceKind();
       interceptUpdate(mockWorkspaceKind.name, buildMockWorkspaceKindUpdate(mockWorkspaceKind));
