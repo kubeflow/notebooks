@@ -18,10 +18,19 @@ WORKDIR /app
 # chmod=777 allows Tilt live_update to write files without CAP_CHOWN
 COPY --chmod=777 package*.json ./
 
+# This image only runs webpack-dev-server, so skip the Cypress binary download.
+# Cypress tests run outside this container.
+ENV CYPRESS_INSTALL_BINARY=0
+
 # Install dependencies
 # Using npm ci for reproducible builds, but falling back to npm install
-# if package-lock.json is out of sync during development
-RUN npm ci || npm install
+# if package-lock.json is out of sync during development.
+# Opt-in: --build-arg NPM_CACHE=1 keeps npm's download cache in a BuildKit
+# cache mount, so later builds only download packages that changed.
+ARG NPM_CACHE=0
+RUN --mount=type=cache,id=workspaces-frontend-npm,uid=1000,gid=1000,target=/tmp/npm-cache \
+    if [ "$NPM_CACHE" = "1" ]; then export npm_config_cache=/tmp/npm-cache; fi; \
+    npm ci || npm install
 
 # Copy source code and configuration
 COPY --chmod=777 . ./
