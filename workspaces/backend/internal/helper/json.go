@@ -78,21 +78,21 @@ func FieldErrorsFromSemanticError(err error, v any) field.ErrorList {
 // NOTE: the Go type is needed to tell struct fields, slice indexes, and map keys apart.
 func jsonPointerToFieldPath(root reflect.Type, pointer jsontext.Pointer) *field.Path {
 	var path *field.Path
-	typ := indirect(root)
+	currentType := indirect(root)
 
 	for token := range pointer.Tokens() {
 		var kind reflect.Kind
-		if typ != nil {
-			kind = typ.Kind()
+		if currentType != nil {
+			kind = currentType.Kind()
 		}
 
 		switch kind { //nolint:exhaustive
 		case reflect.Struct:
-			typ = indirect(jsonFieldType(typ, token))
+			currentType = indirect(jsonFieldType(currentType, token))
 			path = appendChild(path, token)
 
 		case reflect.Slice, reflect.Array:
-			typ = indirect(typ.Elem())
+			currentType = indirect(currentType.Elem())
 			index, err := strconv.Atoi(token)
 			if err == nil && path != nil {
 				path = path.Index(index)
@@ -101,7 +101,7 @@ func jsonPointerToFieldPath(root reflect.Type, pointer jsontext.Pointer) *field.
 			}
 
 		case reflect.Map:
-			typ = indirect(typ.Elem())
+			currentType = indirect(currentType.Elem())
 			if path != nil {
 				path = path.Key(token)
 			} else {
@@ -110,7 +110,7 @@ func jsonPointerToFieldPath(root reflect.Type, pointer jsontext.Pointer) *field.
 
 		default:
 			// unknown type, treat remaining tokens as child fields
-			typ = nil
+			currentType = nil
 			path = appendChild(path, token)
 		}
 	}
@@ -249,7 +249,7 @@ func goTypeToJSONTypeName(t reflect.Type) string {
 
 // jsonKindToTypeName maps a jsontext.Kind to a user-friendly JSON type name.
 func jsonKindToTypeName(kind jsontext.Kind) string {
-	switch kind { //nolint:exhaustive
+	switch kind {
 	case jsontext.KindTrue, jsontext.KindFalse:
 		return jsonTypeBoolean
 	case jsontext.KindNumber:
@@ -262,7 +262,9 @@ func jsonKindToTypeName(kind jsontext.Kind) string {
 		return jsonTypeObject
 	case jsontext.KindNull:
 		return jsonTypeNull
-	default:
+	case jsontext.KindInvalid, jsontext.KindEndArray, jsontext.KindEndObject:
+		// KindInvalid is the zero value when the error has no JSON kind; End* can't start a value
 		return jsonTypeUnknown
 	}
+	return jsonTypeUnknown
 }
