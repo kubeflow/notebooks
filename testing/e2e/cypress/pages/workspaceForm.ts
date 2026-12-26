@@ -20,6 +20,11 @@ class WorkspaceFormPage {
     this.findSubmitButton().should('not.be.disabled').click();
   }
 
+  /** In edit mode the submit button reads "Save". */
+  clickSave(): void {
+    this.findSubmitButton().should('have.text', 'Save').and('not.be.disabled').click();
+  }
+
   // Step 1: WorkspaceKind
 
   findKindCard(kindName: string): Cypress.Chainable<JQuery<HTMLElement>> {

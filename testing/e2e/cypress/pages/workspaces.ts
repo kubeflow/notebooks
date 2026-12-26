@@ -35,6 +35,14 @@ class WorkspacesPage {
     // No escaping needed: Workspace names are DNS-1123 labels.
     return this.findTable().find(`tr[data-resource-name="${name}"]`);
   }
+
+  /** Opens the edit wizard for a Workspace through its kebab menu. */
+  clickEdit(name: string): void {
+    this.findRow(name)
+      .findByRole('button', { name: /kebab toggle/i })
+      .click();
+    cy.findByTestId('action-edit').click();
+  }
 }
 
 export const workspacesPage = new WorkspacesPage();
