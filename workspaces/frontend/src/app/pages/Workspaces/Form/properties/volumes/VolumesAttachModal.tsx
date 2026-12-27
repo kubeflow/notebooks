@@ -19,14 +19,13 @@ import { PvcsPVCListItem } from '~/generated/data-contracts';
 import ThemeAwareFormGroupWrapper from '~/shared/components/ThemeAwareFormGroupWrapper';
 import {
   normalizeMountPath,
-  validateMountPath,
-  getMountPathUniquenessError,
   buildPVCSelectOptions,
   isPVCMountBlocked,
   getBlockedMountTooltip,
   getRWOInUseWarning,
   hasOtherMountConflict,
 } from '~/app/pages/Workspaces/Form/helpers';
+import { useMountPathEdit } from '~/app/hooks/useMountPathEdit';
 import { MountPathField } from '~/app/pages/Workspaces/Form/MountPathField';
 import usePVCs from '~/app/hooks/usePVCs';
 import useStorageClasses from '~/app/hooks/useStorageClasses';
@@ -69,54 +68,30 @@ export const VolumesAttachModal: React.FC<VolumesAttachModalProps> = ({
   // ── Form state ───────────────────────────────────────────────────────────
 
   const [selectedPvcName, setSelectedPvcName] = useState('');
-  const [mountPath, setMountPath] = useState(fixedMountPath ?? '/data/');
-  const [isMountPathEditing, setIsMountPathEditing] = useState(false);
+  const {
+    mountPath,
+    mountPathError,
+    isMountPathEditing,
+    setMountPath,
+    resetMountPath,
+    handleStartMountPathEdit,
+    handleConfirmMountPathEdit,
+    handleCancelMountPathEdit,
+  } = useMountPathEdit(fixedMountPath ?? `/data/${selectedPvcName}`, mountedPaths);
   const [readOnly, setReadOnly] = useState(false);
   const [formError, setFormError] = useState('');
-
-  const mountPathFormatError = isMountPathEditing ? validateMountPath(mountPath) : null;
-  const mountPathUniquenessError = !mountPathFormatError
-    ? getMountPathUniquenessError(mountedPaths, mountPath)
-    : null;
-  const mountPathError = mountPathFormatError ?? mountPathUniquenessError;
 
   // ── Reset on open & refresh PVCs ─────────────────────────────────────────
 
   useEffect(() => {
     if (isOpen) {
       setSelectedPvcName('');
-      setMountPath(fixedMountPath ?? '/data/');
-      setIsMountPathEditing(false);
+      resetMountPath();
       setReadOnly(false);
       setFormError('');
       refreshPVCs();
     }
-  }, [isOpen, fixedMountPath, refreshPVCs]);
-
-  // ── Mount path handlers ──────────────────────────────────────────────────
-
-  const handleStartMountPathEdit = useCallback(() => {
-    setIsMountPathEditing(true);
-    setFormError('');
-  }, []);
-
-  const handleConfirmMountPathEdit = useCallback(() => {
-    const err =
-      validateMountPath(mountPath) ?? getMountPathUniquenessError(mountedPaths, mountPath);
-    if (err) {
-      return;
-    }
-    setIsMountPathEditing(false);
-  }, [mountPath, mountedPaths]);
-
-  const handleCancelMountPathEdit = useCallback(() => {
-    if (selectedPvcName) {
-      setMountPath(fixedMountPath ?? `/data/${selectedPvcName}`);
-    } else {
-      setMountPath(fixedMountPath ?? '/data/');
-    }
-    setIsMountPathEditing(false);
-  }, [selectedPvcName, fixedMountPath]);
+  }, [isOpen, fixedMountPath, refreshPVCs, resetMountPath]);
 
   // ── In-use warning alert ─────────────────────────────────────────────────
 
@@ -239,11 +214,13 @@ export const VolumesAttachModal: React.FC<VolumesAttachModalProps> = ({
                     noOptionsFoundMessage={(filter) => `No volume found for "${filter}"`}
                     onSelect={(_ev, value) => {
                       setSelectedPvcName(value as string);
-                      setMountPath(fixedMountPath ?? `/data/${value}`);
-                      setIsMountPathEditing(false);
+                      resetMountPath();
                       setFormError('');
                     }}
-                    onClearSelection={() => setSelectedPvcName('')}
+                    onClearSelection={() => {
+                      setSelectedPvcName('');
+                      resetMountPath();
+                    }}
                   />
                 </ThemeAwareFormGroupWrapper>
                 <MountPathField
@@ -254,7 +231,10 @@ export const VolumesAttachModal: React.FC<VolumesAttachModalProps> = ({
                     setFormError('');
                   }}
                   isEditing={isMountPathEditing}
-                  onStartEdit={handleStartMountPathEdit}
+                  onStartEdit={() => {
+                    handleStartMountPathEdit();
+                    setFormError('');
+                  }}
                   onConfirm={handleConfirmMountPathEdit}
                   onCancel={handleCancelMountPathEdit}
                   error={mountPathError}

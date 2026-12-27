@@ -19,6 +19,7 @@ import { Tooltip } from '@patternfly/react-core/dist/esm/components/Tooltip';
 import { InfoCircleIcon } from '@patternfly/react-icons/dist/esm/icons/info-circle-icon';
 import { WrenchIcon } from '@patternfly/react-icons/dist/esm/icons/wrench-icon';
 import { Stack, StackItem } from '@patternfly/react-core/dist/esm/layouts/Stack';
+import { useMountPathEdit } from '~/app/hooks/useMountPathEdit';
 import { MountPathField } from '~/app/pages/Workspaces/Form/MountPathField';
 import { SecretsSecretListItem } from '~/generated/data-contracts';
 import useSecrets from '~/app/hooks/useSecrets';
@@ -26,9 +27,7 @@ import {
   isValidDefaultMode,
   DEFAULT_MODE_OCTAL,
   normalizeMountPath,
-  validateMountPath,
   getMountPathUniquenessError,
-  getMountPathValidationErrorForPaths,
 } from '~/app/pages/Workspaces/Form/helpers';
 import ThemeAwareFormGroupWrapper from '~/shared/components/ThemeAwareFormGroupWrapper';
 import { LabelGroupWithTooltip } from '~/app/components/LabelGroupWithTooltip';
@@ -65,61 +64,31 @@ export const SecretsAttachModal: React.FC<SecretsAttachModalProps> = ({
   // ── Form state ───────────────────────────────────────────────────────────
 
   const [selected, setSelected] = useState<string | null>(null);
-  const [mountPath, setMountPath] = useState('/secrets/');
+  const {
+    mountPath,
+    mountPathError,
+    isMountPathEditing,
+    setMountPath,
+    resetMountPath,
+    handleStartMountPathEdit,
+    handleConfirmMountPathEdit,
+    handleCancelMountPathEdit,
+  } = useMountPathEdit(`/secrets/${selected ?? ''}`, existingMountPaths);
   const [defaultMode, setDefaultMode] = useState(DEFAULT_MODE_OCTAL);
   const [isDefaultModeValid, setIsDefaultModeValid] = useState(true);
-  const [isMountPathEditing, setIsMountPathEditing] = useState(false);
   const [error, setError] = useState<string>('');
 
   // Reset state when modal opens & refresh secrets
   useEffect(() => {
     if (isOpen) {
       setSelected(null);
-      setMountPath('/secrets/');
+      resetMountPath();
       setDefaultMode(DEFAULT_MODE_OCTAL);
       setIsDefaultModeValid(true);
-      setIsMountPathEditing(false);
       setError('');
       refreshSecrets();
     }
-  }, [isOpen, refreshSecrets]);
-
-  // Auto-fill mount path when secret is selected
-  useEffect(() => {
-    if (selected) {
-      setMountPath(`/secrets/${selected}`);
-      setIsMountPathEditing(false);
-    }
-  }, [selected]);
-
-  const mountPathFormatError = isMountPathEditing ? validateMountPath(mountPath) : null;
-  const mountPathUniquenessError = !mountPathFormatError
-    ? getMountPathUniquenessError(existingMountPaths, mountPath)
-    : null;
-  const mountPathError = mountPathFormatError ?? mountPathUniquenessError;
-  const isMountPathValid = !mountPathError;
-
-  const handleStartMountPathEdit = useCallback(() => {
-    setIsMountPathEditing(true);
-    setError('');
-  }, []);
-
-  const handleConfirmMountPathEdit = useCallback(() => {
-    const err = getMountPathValidationErrorForPaths(existingMountPaths, mountPath);
-    if (err) {
-      return;
-    }
-    setIsMountPathEditing(false);
-  }, [existingMountPaths, mountPath]);
-
-  const handleCancelMountPathEdit = useCallback(() => {
-    if (selected) {
-      setMountPath(`/secrets/${selected}`);
-    } else {
-      setMountPath('/secrets/');
-    }
-    setIsMountPathEditing(false);
-  }, [selected]);
+  }, [isOpen, refreshSecrets, resetMountPath]);
 
   const getSecretKey = useCallback(
     (secretName: string, path: string): string => `${secretName}:${path}`,
@@ -268,10 +237,12 @@ export const SecretsAttachModal: React.FC<SecretsAttachModalProps> = ({
                   noOptionsFoundMessage={(filter) => `No secret was found for "${filter}"`}
                   onSelect={(_ev, selection) => {
                     setSelected(selection as string);
+                    resetMountPath();
                     setError('');
                   }}
                   onClearSelection={() => {
                     setSelected(null);
+                    resetMountPath();
                     setError('');
                   }}
                 />
@@ -284,7 +255,10 @@ export const SecretsAttachModal: React.FC<SecretsAttachModalProps> = ({
                   setError('');
                 }}
                 isEditing={isMountPathEditing}
-                onStartEdit={handleStartMountPathEdit}
+                onStartEdit={() => {
+                  handleStartMountPathEdit();
+                  setError('');
+                }}
                 onConfirm={handleConfirmMountPathEdit}
                 onCancel={handleCancelMountPathEdit}
                 error={mountPathError}
@@ -319,7 +293,7 @@ export const SecretsAttachModal: React.FC<SecretsAttachModalProps> = ({
           key="attach"
           variant="primary"
           isDisabled={
-            !secretsLoaded || !isDefaultModeValid || !isMountPathValid || !mountPath || !selected
+            !secretsLoaded || !isDefaultModeValid || !!mountPathError || !mountPath || !selected
           }
           onClick={handleAttach}
         >

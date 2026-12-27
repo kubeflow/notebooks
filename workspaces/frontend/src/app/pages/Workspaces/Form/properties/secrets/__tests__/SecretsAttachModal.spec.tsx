@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { SecretsAttachModal } from '~/app/pages/Workspaces/Form/properties/secrets/SecretsAttachModal';
 import useSecrets from '~/app/hooks/useSecrets';
@@ -38,6 +39,30 @@ describe('SecretsAttachModal', () => {
     );
 
     expect(useSecrets).toHaveBeenCalledWith('workspace-namespace');
+  });
+
+  it('restores the last confirmed mount path on cancel', async () => {
+    const user = userEvent.setup();
+    render(
+      <SecretsAttachModal
+        isOpen
+        setIsOpen={jest.fn()}
+        onAttach={jest.fn()}
+        namespace="default"
+        mountedKeys={new Set()}
+        existingMountPaths={new Set()}
+      />,
+    );
+
+    await user.click(screen.getByTestId('mount-path-edit'));
+    await user.clear(screen.getByTestId('mount-path-input'));
+    await user.type(screen.getByTestId('mount-path-input'), '/mnt/training');
+    await user.click(screen.getByTestId('mount-path-save'));
+    await user.click(screen.getByTestId('mount-path-edit'));
+    await user.clear(screen.getByTestId('mount-path-input'));
+    await user.click(screen.getByTestId('mount-path-cancel'));
+
+    expect(screen.getByTestId('mount-path-input')).toHaveValue('/mnt/training');
   });
 
   it('re-fetches for the new namespace when the namespace prop changes', () => {

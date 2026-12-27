@@ -220,9 +220,6 @@ export const VolumesCreateModal: React.FC<VolumesCreateModalProps> = ({
                   value={pvcName}
                   onChange={(_, val) => {
                     setPvcName(val);
-                    if (!isMountPathEditing) {
-                      setMountPath(fixedMountPath ?? `/data/${val}`);
-                    }
                     setError(null);
                   }}
                 />
