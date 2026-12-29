@@ -17,6 +17,8 @@ limitations under the License.
 package helper
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -853,6 +855,33 @@ var _ = Describe("Validation Helper Functions", func() {
 				tc.validate(causes)
 			})
 		}
+	})
+
+	Describe("IsResourceQuotaError", func() {
+		pvcResource := schema.GroupResource{Resource: "persistentvolumeclaims"}
+
+		It("should return true when a ResourceQuota is exceeded", func() {
+			err := apierrors.NewForbidden(pvcResource, "my-pvc", errors.New(
+				"exceeded quota: my-quota, requested: requests.storage=10Gi, used: requests.storage=0, limited: requests.storage=5Gi",
+			))
+			Expect(IsResourceQuotaError(err)).To(BeTrue())
+			Expect(IsResourceQuotaError(fmt.Errorf("wrapped: %w", err))).To(BeTrue())
+		})
+
+		It("should return true when the usage of a ResourceQuota is not known yet", func() {
+			err := apierrors.NewForbidden(schema.GroupResource{Group: "kubeflow.org", Resource: "workspaces"}, "my-workspace", errors.New(
+				"status unknown for quota: my-quota, resources: count/workspaces.kubeflow.org",
+			))
+			Expect(IsResourceQuotaError(err)).To(BeTrue())
+		})
+
+		It("should return false for other errors", func() {
+			Expect(IsResourceQuotaError(nil)).To(BeFalse())
+			Expect(IsResourceQuotaError(errors.New("exceeded quota: my-quota"))).To(BeFalse())
+			Expect(IsResourceQuotaError(apierrors.NewForbidden(pvcResource, "", errors.New(
+				`User "backend" cannot create resource "persistentvolumeclaims" in API group "" in the namespace "ns"`,
+			)))).To(BeFalse())
+		})
 	})
 
 	Describe("ValidateFieldIsPositiveInt64", func() {
