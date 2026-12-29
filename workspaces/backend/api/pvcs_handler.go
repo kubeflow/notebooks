@@ -176,7 +176,7 @@ func (a *App) CreatePVCHandler(w http.ResponseWriter, r *http.Request, ps httpro
 			a.failedValidationResponse(w, r, errMsgKubernetesValidation, nil, causes)
 			return
 		}
-		if helper.IsQuotaExceededError(err) {
+		if helper.IsResourceQuotaError(err) {
 			a.policyDeniedResponse(w, r, err.Error())
 			return
 		}

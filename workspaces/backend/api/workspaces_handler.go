@@ -265,7 +265,7 @@ func (a *App) CreateWorkspaceHandler(w http.ResponseWriter, r *http.Request, ps 
 			a.failedValidationResponse(w, r, errMsgKubernetesValidation, nil, causes)
 			return
 		}
-		if helper.IsQuotaExceededError(err) {
+		if helper.IsResourceQuotaError(err) {
 			a.policyDeniedResponse(w, r, err.Error())
 			return
 		}

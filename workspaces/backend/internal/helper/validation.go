@@ -95,11 +95,16 @@ func StatusCausesFromAPIStatus(err error) []metav1.StatusCause {
 	return errStatus.Details.Causes
 }
 
-// IsQuotaExceededError checks if the Kubernetes API server rejected a request because it exceeds a ResourceQuota.
+// IsResourceQuotaError checks if the Kubernetes API server rejected a request because of a ResourceQuota.
+// Either the request exceeds the quota, or the usage of a new quota has not been calculated yet.
 // NOTE: these errors have no specific reason or cause, only the message tells them from
 // other "forbidden" errors, such as missing RBAC permissions of the backend itself.
-func IsQuotaExceededError(err error) bool {
-	return apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota: ")
+func IsResourceQuotaError(err error) bool {
+	if !apierrors.IsForbidden(err) {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "exceeded quota: ") || strings.Contains(msg, "status unknown for quota: ")
 }
 
 // ValidateFieldIsNotEmpty validates a field is not empty.

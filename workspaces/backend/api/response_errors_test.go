@@ -77,7 +77,8 @@ var _ = Describe("Error Response Functions", func() {
 			testNamespace     = "test-ns"
 			testStorageClass  = "standard"
 			testWorkspaceKind = "jupyterlab"
-			quotaMsg          = "exceeded quota: test-quota, requested: requests.storage=10Gi, used: requests.storage=0, limited: requests.storage=5Gi"
+			quotaExceededMsg  = "exceeded quota: test-quota, requested: requests.storage=10Gi, used: requests.storage=0, limited: requests.storage=5Gi"
+			quotaUnknownMsg   = "status unknown for quota: test-quota, resources: requests.storage"
 			rbacMsg           = `User "backend" cannot create resource "persistentvolumeclaims"`
 		)
 
@@ -123,14 +124,17 @@ var _ = Describe("Error Response Functions", func() {
 			return envelope.Error
 		}
 
-		DescribeTable("should only return the reason if a ResourceQuota is exceeded",
+		DescribeTable("should only return the reason if a ResourceQuota blocks the request",
 			func(handler func(*App, http.ResponseWriter, *http.Request, httprouter.Params), body string) {
-				httpError := executeCreate(handler, body, quotaMsg)
-				Expect(httpError.Code).To(Equal("403"))
-				Expect(httpError.Message).To(ContainSubstring(quotaMsg))
+				for _, quotaMsg := range []string{quotaExceededMsg, quotaUnknownMsg} {
+					w = httptest.NewRecorder()
+					httpError := executeCreate(handler, body, quotaMsg)
+					Expect(httpError.Code).To(Equal("403"))
+					Expect(httpError.Message).To(ContainSubstring(quotaMsg))
+				}
 
 				w = httptest.NewRecorder()
-				httpError = executeCreate(handler, body, rbacMsg)
+				httpError := executeCreate(handler, body, rbacMsg)
 				Expect(httpError.Code).To(Equal("500"))
 				Expect(httpError.Message).NotTo(ContainSubstring(rbacMsg))
 			},
