@@ -29,6 +29,6 @@
     "eslint-plugin-cypress": "^7.3.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript-eslint": "^8.76.0"
+    "typescript-eslint": "^8.77.0"
   }
 }
