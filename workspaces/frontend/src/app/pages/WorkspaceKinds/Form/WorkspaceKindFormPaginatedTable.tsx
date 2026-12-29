@@ -76,6 +76,7 @@ export const WorkspaceKindFormPaginatedTable: React.FC<PaginatedTableProps> = ({
     }
     return pages;
   }, [effectivePerPage, rows]);
+  const currentPage = Math.min(page, rowPages.length);
 
   const onSetPage = (
     _event: React.MouseEvent | React.KeyboardEvent | MouseEvent,
@@ -105,8 +106,8 @@ export const WorkspaceKindFormPaginatedTable: React.FC<PaginatedTableProps> = ({
             <Th aria-label="Actions" />
           </Tr>
         </Thead>
-        {rowPages[page - 1].map((row, pageIndex) => {
-          const globalIndex = effectivePerPage * (page - 1) + pageIndex;
+        {rowPages[currentPage - 1].map((row, pageIndex) => {
+          const globalIndex = effectivePerPage * (currentPage - 1) + pageIndex;
           const isExpanded = expandedRows.has(row.id);
           const rowContent = (
             <Tr key={row.id}>
@@ -194,7 +195,7 @@ export const WorkspaceKindFormPaginatedTable: React.FC<PaginatedTableProps> = ({
           itemCount={rows.length}
           widgetId="pagination-bottom"
           perPage={perPage}
-          page={page}
+          page={currentPage}
           variant={PaginationVariant.bottom}
           isCompact
           onSetPage={onSetPage}
