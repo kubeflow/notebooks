@@ -17,6 +17,7 @@ limitations under the License.
 package helper
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
@@ -27,6 +28,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
@@ -75,56 +78,68 @@ func copyAnnotationFields(desiredAnnotations map[string]string, targetAnnotation
 	return desiredAnnotations, requireUpdate
 }
 
-// CopyStatefulSetFields updates a target StatefulSet with the fields from a desired StatefulSet, returning true if an update is required.
-func CopyStatefulSetFields(desired *appsv1.StatefulSet, target *appsv1.StatefulSet) bool {
-	requireUpdate := false
+// BuildStatefulSetApplyConfiguration converts a desired StatefulSet into a Server-Side Apply
+// configuration targeting the given StatefulSet name.
+//
+// Only fields explicitly set on desired are included so that Kubernetes API server defaults
+// and third-party/webhook-injected fields (e.g. sidecar containers, initContainers, volumes,
+// pod template annotations/labels) are preserved by Server-Side Apply.
+func BuildStatefulSetApplyConfiguration(desired *appsv1.StatefulSet, name string) (*appsv1ac.StatefulSetApplyConfiguration, error) {
+	ac := appsv1ac.StatefulSet(name, desired.Namespace)
 
-	// copy `metadata.labels`
-	var updated bool
-	target.Labels, updated = copyLabelFields(desired.Labels, target.Labels)
-	if updated {
-		requireUpdate = true
+	if len(desired.Labels) > 0 {
+		ac.WithLabels(desired.Labels)
+	}
+	if len(desired.Annotations) > 0 {
+		ac.WithAnnotations(desired.Annotations)
+	}
+	for _, ref := range desired.OwnerReferences {
+		refAC := metav1ac.OwnerReference().
+			WithAPIVersion(ref.APIVersion).
+			WithKind(ref.Kind).
+			WithName(ref.Name).
+			WithUID(ref.UID)
+		if ref.Controller != nil {
+			refAC.WithController(*ref.Controller)
+		}
+		if ref.BlockOwnerDeletion != nil {
+			refAC.WithBlockOwnerDeletion(*ref.BlockOwnerDeletion)
+		}
+		ac.WithOwnerReferences(refAC)
 	}
 
-	// copy `metadata.annotations`
-	target.Annotations, updated = copyAnnotationFields(desired.Annotations, target.Annotations)
-	if updated {
-		requireUpdate = true
+	specBytes, err := json.Marshal(&desired.Spec)
+	if err != nil {
+		return nil, fmt.Errorf("unable to marshal desired StatefulSet spec: %w", err)
+	}
+	specAC := &appsv1ac.StatefulSetSpecApplyConfiguration{}
+	if err := json.Unmarshal(specBytes, specAC); err != nil {
+		return nil, fmt.Errorf("unable to unmarshal StatefulSet spec apply configuration: %w", err)
 	}
 
-	// copy `spec.replicas`
-	if *desired.Spec.Replicas != *target.Spec.Replicas {
-		*target.Spec.Replicas = *desired.Spec.Replicas
-		requireUpdate = true
+	// Clear zero-value artifacts from struct fields that lack `omitempty` in k8s.io/api types
+	// so the controller does not claim ownership of unset fields.
+	if desired.Spec.ServiceName == "" {
+		specAC.ServiceName = nil
+	}
+	if specAC.Template != nil {
+		if specAC.Template.ObjectMetaApplyConfiguration != nil {
+			specAC.Template.CreationTimestamp = nil
+		}
+		if specAC.Template.Spec != nil {
+			for i := range specAC.Template.Spec.Containers {
+				if i < len(desired.Spec.Template.Spec.Containers) {
+					res := desired.Spec.Template.Spec.Containers[i].Resources
+					if len(res.Limits) == 0 && len(res.Requests) == 0 && len(res.Claims) == 0 {
+						specAC.Template.Spec.Containers[i].Resources = nil
+					}
+				}
+			}
+		}
 	}
 
-	// copy `spec.selector`
-	//
-	// TODO: confirm if StatefulSets support updates to the selector
-	//       if not, we might need to recreate the StatefulSet
-	//
-	if !equality.Semantic.DeepEqual(target.Spec.Selector, desired.Spec.Selector) {
-		target.Spec.Selector = desired.Spec.Selector
-		requireUpdate = true
-	}
-
-	// copy `spec.template`
-	//
-	// TODO: confirm if there is a problem with doing the update at the `spec.template` level
-	//       or if only `spec.template.spec` should be updated
-	//
-	if !equality.Semantic.DeepEqual(target.Spec.Template, desired.Spec.Template) {
-		target.Spec.Template = desired.Spec.Template
-		requireUpdate = true
-	}
-
-	// copy `spec.updateStrategy`
-	if !equality.Semantic.DeepEqual(target.Spec.UpdateStrategy, desired.Spec.UpdateStrategy) {
-		target.Spec.UpdateStrategy = desired.Spec.UpdateStrategy
-		requireUpdate = true
-	}
-
-	return requireUpdate
+	ac.WithSpec(specAC)
+	return ac, nil
 }
 
 // CopyServiceFields updates a target Service with the fields from a desired Service, returning true if an update is required.
@@ -170,7 +185,7 @@ func CopyServiceFields(desired *corev1.Service, target *corev1.Service) bool {
 // getFieldsOwnedByController returns the fields of obj that are owned by the controller,
 // according to its `metadata.managedFields`.
 // Only `Update` operations on the main resource are considered, because the controller never
-// uses server-side apply and never writes to subresources of the objects it merges metadata into.
+// uses server-side apply and never writes to subresources on the objects it merges metadata into.
 func getFieldsOwnedByController(obj metav1.Object) (*fieldpath.Set, error) {
 	owned := &fieldpath.Set{}
 	for index, entry := range obj.GetManagedFields() {
