@@ -52,6 +52,7 @@ type Repositories struct {
 func NewRepositories(
 	cfg *config.EnvConfig,
 	cl client.Client,
+	apiReader client.Reader,
 	// configMapClient is a label-filtered cached client for image-source ConfigMaps
 	configMapClient client.Client,
 	clientset kubernetes.Interface,
@@ -65,7 +66,7 @@ func NewRepositories(
 		HealthCheck:   health_check.NewHealthCheckRepository(cfg),
 		Metrics:       metrics.NewMetricsRepository(cfg, cl, discoveryClient, logger),
 		Namespace:     namespaces.NewNamespaceRepository(cfg, cl),
-		PVC:           pvcs.NewPVCRepository(cfg, cl),
+		PVC:           pvcs.NewPVCRepository(cfg, cl, apiReader),
 		Secret:        secrets.NewSecretRepository(cfg, cl),
 		StorageClass:  storageclasses.NewStorageClassRepository(cfg, cl),
 		Workspace:     workspaces.NewWorkspaceRepository(cfg, cl),
