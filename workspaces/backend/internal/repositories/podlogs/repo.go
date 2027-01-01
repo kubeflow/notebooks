@@ -166,8 +166,8 @@ func (r *PodLogsRepository) resolvePodAndContainer(ctx context.Context, namespac
 
 // ensureLogsAvailable checks the live Pod status for the target container and
 // returns a semantic error when logs cannot be served:
-//   - when previous is false and the container is still Waiting (never started),
-//     it returns ErrContainerNotRunning.
+//   - when previous is false and the container is Waiting without a previous
+//     terminated instance (never started), it returns ErrContainerNotRunning.
 //   - when previous is true and the container has no recorded previous terminated
 //     instance (LastTerminationState.Terminated is nil), it returns
 //     ErrPreviousLogsNotFound.
@@ -194,8 +194,9 @@ func (r *PodLogsRepository) ensureLogsAvailable(ctx context.Context, namespace, 
 			}
 			return nil
 		}
-		// A container that is still Waiting has never started and has no logs yet.
-		if cs.State.Waiting != nil {
+		// A Waiting container that has never run has no logs yet. One that is waiting to
+		// restart (e.g. CrashLoopBackOff) does: the kubelet serves its last terminated instance.
+		if cs.State.Waiting != nil && cs.LastTerminationState.Terminated == nil {
 			return ErrContainerNotRunning
 		}
 		return nil
