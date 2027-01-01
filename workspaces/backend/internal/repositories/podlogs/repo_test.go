@@ -243,6 +243,12 @@ var _ = Describe("PodLogsRepository.OpenLogStream", func() {
 				waitingContainerStatusWithPrevious("main", "CrashLoopBackOff"),
 			}, nil),
 			&models.LogOptions{Previous: true}, nil, true),
+		Entry("waiting current container is served when previous=false and a previous instance exists",
+			newWorkspace(testPodName, "main"),
+			newPod([]corev1.ContainerStatus{
+				waitingContainerStatusWithPrevious("main", "CrashLoopBackOff"),
+			}, nil),
+			&models.LogOptions{}, nil, true),
 		Entry("previous=true with no previous terminated instance returns previous logs not found",
 			newWorkspace(testPodName, "main"),
 			newPod([]corev1.ContainerStatus{
