@@ -12,7 +12,7 @@ const power = (base: bigint, exponent: number): bigint => {
 
 // Keep decimal quantities exact when comparing different units or large integer counts.
 const parseQuantity = (value: string): Quantity | undefined => {
-  const match = value.match(/^([+-]?)(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+|[numkKMGTPE]|[KMGTPE]i)?$/);
+  const match = value.match(/^([+-]?)(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+|[numkMGTPE]|[KMGTPE]i)?$/);
   if (!match) {
     return undefined;
   }
@@ -30,7 +30,6 @@ const parseQuantity = (value: string): Quantity | undefined => {
       u: -6,
       m: -3,
       k: 3,
-      K: 3,
       M: 6,
       G: 9,
       T: 12,
